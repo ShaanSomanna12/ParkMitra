@@ -57,9 +57,8 @@ def _validate_stream_url(raw_url: str) -> str:
     return url
 
 
-def fetch_mjpeg_frame(raw_url: str) -> bytes:
-    """Fetch a single JPEG/PNG image frame from an HTTP snapshot or MJPEG video stream."""
-    url = _validate_stream_url(raw_url)
+def _fetch_frame_from_url(opener: urllib.request.OpenerDirector, url: str) -> bytes:
+    """Fetch a single JPEG/PNG frame from a snapshot endpoint or MJPEG stream URL."""
     request = urllib.request.Request(
         url,
         headers={
@@ -69,10 +68,6 @@ def fetch_mjpeg_frame(raw_url: str) -> bytes:
     )
 
     try:
-        opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}),
-            _NoRedirectHandler(),
-        )
         with opener.open(request, timeout=STREAM_TIMEOUT_SECONDS) as response:
             content_type = (response.headers.get("Content-Type") or "").lower()
 
@@ -124,3 +119,26 @@ def fetch_mjpeg_frame(raw_url: str) -> bytes:
             "Could not reach the phone camera URL. Ensure both phone and laptop are on the same Wi-Fi.",
             502,
         ) from exc
+
+
+def fetch_mjpeg_frame(raw_url: str) -> bytes:
+    """Fetch a single JPEG/PNG image frame from an HTTP snapshot or MJPEG video stream."""
+    url = _validate_stream_url(raw_url)
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        _NoRedirectHandler(),
+    )
+
+    try:
+        return _fetch_frame_from_url(opener, url)
+    except CameraStreamError as exc:
+        parsed = urllib.parse.urlparse(url)
+        # If user pasted the root IP Webcam landing URL (http://ip:port), try standard frame/stream paths.
+        if exc.status_code == 415 and parsed.path in ("", "/"):
+            base = url.rstrip("/")
+            for suffix in ("/shot.jpg", "/video"):
+                try:
+                    return _fetch_frame_from_url(opener, f"{base}{suffix}")
+                except CameraStreamError:
+                    continue
+        raise

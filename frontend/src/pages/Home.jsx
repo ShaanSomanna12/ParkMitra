@@ -22,7 +22,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select } from "@/components/ui/select"
 import { KARNATAKA_CITIES } from "@/lib/cities"
-import { getDefaultBookingDate } from "@/lib/format"
+import { getDefaultBookingDate, getDefaultTimeWindow } from "@/lib/format"
 import { useLanguage } from "@/lib/language"
 
 const CITY_METADATA = {
@@ -81,8 +81,9 @@ export default function Home() {
   const isKannada = lang === "kn"
   const [city, setCity] = useState("Bengaluru")
   const [date, setDate] = useState(getDefaultBookingDate)
-  const [startTime, setStartTime] = useState("10:00")
-  const [endTime, setEndTime] = useState("12:00")
+  const [defaultWindow] = useState(getDefaultTimeWindow)
+  const [startTime, setStartTime] = useState(defaultWindow.startTime)
+  const [endTime, setEndTime] = useState(defaultWindow.endTime)
 
   function handleQuickSearch(event) {
     event.preventDefault()
@@ -101,18 +102,23 @@ export default function Home() {
 
       <main id="main-content">
         {/* Hero */}
-        <section className="subtle-grid-bg border-b border-[#e6e1d8] bg-[#fbf9f6]">
+        <section className="pop-aura-hero border-b border-[#e6e1d8] bg-[#fbf9f6]">
           <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[1.08fr_0.92fr] lg:py-16 lg:px-8">
             <div className="text-left">
-              <div className="inline-flex items-center gap-2 rounded-full border border-amber-200/90 bg-[#f4f1ea] px-3 py-1 font-kannada text-xs font-semibold text-[#047857]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#d97706] animate-pulse" />
+              <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/80 bg-white/85 px-3 py-1 font-kannada text-xs font-semibold text-[#047857] shadow-sm">
+                <span className="h-2 w-2 rounded-full bg-[#059669] animate-pulse" />
                 {isKannada ? "ನಮ್ಮ ಕರ್ನಾಟಕ · ಮನೆ ಪಾರ್ಕಿಂಗ್" : "ನಮ್ಮ ಕರ್ನಾಟಕ · Verified House Parking"}
               </div>
 
-              <h1 className="mt-5 max-w-xl font-heading text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl lg:leading-[1.08]">
-                {isKannada
-                  ? "ನಿಮ್ಮ ಮನೆಯ ಹತ್ತಿರದ ಸುರಕ್ಷಿತ ಪಾರ್ಕಿಂಗ್."
-                  : "Safe house parking, right next door."}
+              <h1 className="mt-5 max-w-xl font-heading text-4xl font-extrabold tracking-tight text-slate-950 sm:text-5xl lg:leading-[1.08]">
+                {isKannada ? (
+                  "ನಿಮ್ಮ ಮನೆಯ ಹತ್ತಿರದ ಸುರಕ್ಷಿತ ಪಾರ್ಕಿಂಗ್."
+                ) : (
+                  <>
+                    Safe house parking,{" "}
+                    <span className="pop-gradient-text">right next door.</span>
+                  </>
+                )}
               </h1>
 
               <p className="mt-4 max-w-lg text-base leading-7 text-slate-600">

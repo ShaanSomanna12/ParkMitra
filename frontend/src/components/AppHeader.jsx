@@ -34,6 +34,7 @@ export default function AppHeader() {
         { label: isKannada ? "ಮುಖಪುಟ" : "Home", to: "/home", match: (p) => p === "/home" },
         { label: isKannada ? "ಪಾರ್ಕಿಂಗ್ ಹುಡುಕಿ" : "Find Parking", to: "/search", match: (p) => p.startsWith("/search") || p.startsWith("/parking") },
         { label: isKannada ? "ನನ್ನ ಬುಕಿಂಗ್‌ಗಳು" : "My Bookings", to: "/dashboard", match: (p) => p.startsWith("/dashboard") || p.startsWith("/check-in") || p.startsWith("/payment") },
+        { label: isKannada ? "ಪ್ರೊಫೈಲ್" : "Profile", to: "/profile", match: (p) => p.startsWith("/profile") },
       ]
 
   async function handleSignOut() {
@@ -156,12 +157,12 @@ export default function AppHeader() {
 
           {currentUser && (
             <Link
-              to={isHostMode ? "/owner#profile" : "/dashboard"}
+              to={isHostMode ? "/owner#profile" : "/profile"}
               className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1 transition-colors hover:border-emerald-300 hover:bg-emerald-50/40 lg:flex"
               title={
                 isHostMode
                   ? "Open Host Trust Profile"
-                  : currentUser.email || currentUser.full_name
+                  : "View & edit profile"
               }
             >
               <span className="flex h-6 w-6 items-center justify-center rounded-md bg-slate-900 text-[10px] font-semibold text-white">

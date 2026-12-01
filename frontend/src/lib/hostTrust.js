@@ -66,3 +66,10 @@ export function getActiveSafetyCommitments(owner) {
   if (!owner) return []
   return SAFETY_COMMITMENTS.filter((item) => Boolean(owner[item.key]))
 }
+
+export function maskPhoneNumber(value) {
+  if (!value) return null
+  const digits = String(value).replace(/\D/g, "")
+  if (digits.length < 4) return null
+  return `••••••${digits.slice(-4)}`
+}

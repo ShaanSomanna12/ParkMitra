@@ -63,26 +63,28 @@ export function getStoredUser() {
   }
 }
 
-export function getDefaultBookingDate() {
-  const now = new Date()
-  if (now.getDay() === 0) {
-    now.setDate(now.getDate() + 1)
-  }
+export function getDefaultBookingDate(referenceDate = new Date()) {
+  const now = new Date(referenceDate)
   const year = now.getFullYear()
   const month = String(now.getMonth() + 1).padStart(2, "0")
   const day = String(now.getDate()).padStart(2, "0")
   return `${year}-${month}-${day}`
 }
 
-export function getDefaultTimeWindow() {
-  const now = new Date()
+export function getDefaultTimeWindow(referenceDate = new Date()) {
+  const now = new Date(referenceDate)
   const hour = now.getHours()
-  if (now.getDay() !== 0 && hour >= 8 && hour <= 18) {
-    const startH = String(hour).padStart(2, "0")
-    const endH = String(Math.min(hour + 2, 20)).padStart(2, "0")
-    return { startTime: `${startH}:00`, endTime: `${endH}:00` }
+  const startTime = `${String(hour).padStart(2, "0")}:00`
+  if (hour <= 21) {
+    return {
+      startTime,
+      endTime: `${String(hour + 2).padStart(2, "0")}:00`,
+    }
   }
-  return { startTime: "10:00", endTime: "12:00" }
+  return {
+    startTime,
+    endTime: "23:59",
+  }
 }
 
 export function getInitials(nameOrEmail) {

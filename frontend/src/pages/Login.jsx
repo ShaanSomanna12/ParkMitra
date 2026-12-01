@@ -6,21 +6,25 @@ import {
   CalendarClock,
   Car,
   CheckCircle2,
+  Clock,
   Eye,
   EyeOff,
   Home,
   IndianRupee,
+  KeyRound,
   LayoutDashboard,
   Leaf,
   Loader2,
   Lock,
   Mail,
+  MapPin,
   Navigation,
   PlusCircle,
   QrCode,
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
 } from "lucide-react"
 
 import BrandLogo from "@/components/BrandLogo"
@@ -228,20 +232,23 @@ export default function Login() {
         {/* LEFT SECTION — Hero */}
         <section
           aria-labelledby="hero-heading"
-          className="subtle-grid-bg border-b border-[#e6e1d8] bg-[#fbf9f6] md:col-start-1 md:row-start-2"
+          className="pop-aura-hero border-b border-[#e6e1d8] bg-[#fbf9f6] md:col-start-1 md:row-start-2"
         >
           <div className="mx-auto max-w-5xl px-5 py-10 sm:px-8 lg:py-14">
-            <div className="inline-flex items-center gap-2 rounded-full border border-amber-200/90 bg-[#f4f1ea] px-3.5 py-1 font-kannada text-xs font-semibold text-[#047857]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#d97706]" />
-              {copy.hero.pill}
+            <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-amber-300/80 bg-white/85 px-3.5 py-1 font-kannada text-xs font-semibold text-[#047857] shadow-sm backdrop-blur-sm">
+              <span className="h-2 w-2 rounded-full bg-[#059669] animate-pulse" />
+              <span>{copy.hero.pill}</span>
+              <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider text-[#b45309]">
+                {copy.hero.verifiedNetwork}
+              </span>
             </div>
 
             <h1
               id="hero-heading"
-              className="mt-5 max-w-2xl font-heading text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl lg:text-[2.85rem] lg:leading-[1.12]"
+              className="mt-5 max-w-2xl font-heading text-3xl font-extrabold tracking-tight text-slate-950 sm:text-5xl lg:text-[3.1rem] lg:leading-[1.08]"
             >
               {copy.hero.titleStart}{" "}
-              <span className="text-[#047857]">{copy.hero.titleAccent}</span>
+              <span className="pop-gradient-text">{copy.hero.titleAccent}</span>
             </h1>
 
             <p className="mt-4 max-w-xl text-base leading-7 text-slate-600">
@@ -252,7 +259,7 @@ export default function Login() {
               <Button
                 size="lg"
                 onClick={() => handleFindParking("/search")}
-                className="gap-2 bg-[#047857] px-6 text-white shadow-sm hover:bg-[#065f46]"
+                className="gap-2 rounded-xl bg-gradient-to-r from-[#047857] to-[#059669] px-6 text-white shadow-[0_12px_28px_-8px_rgba(4,120,87,0.55)] transition-all hover:-translate-y-0.5 hover:shadow-[0_16px_32px_-8px_rgba(4,120,87,0.65)]"
               >
                 <Search className="h-4 w-4" />
                 {copy.hero.ctaFind}
@@ -262,21 +269,71 @@ export default function Login() {
                 size="lg"
                 variant="outline"
                 onClick={handleListSpace}
-                className="gap-2 border-[#d8d1c5] bg-white px-6 text-slate-900 shadow-sm hover:bg-[#f4f1ea]"
+                className="gap-2 rounded-xl border-[#d8d1c5] bg-white px-6 text-slate-900 shadow-sm transition-all hover:-translate-y-0.5 hover:border-amber-400 hover:bg-amber-50/50"
               >
-                <Home className="h-4 w-4 text-[#b45309]" />
+                <Home className="h-4 w-4 text-[#d97706]" />
                 {copy.hero.ctaList}
               </Button>
             </div>
 
-            {/* Clean House Parking Hero Photography Frame */}
-            <div className="mt-8 overflow-hidden rounded-2xl border border-[#e2ddd3] bg-[#0b1120] shadow-[0_10px_30px_-10px_rgba(0,0,0,0.08)]">
-              <img
-                src="/banners/house-parking-hero.jpg"
-                alt="Modern Bengaluru residential house compound with gated stone driveway and covered timber carport"
-                className="aspect-[16/9] w-full object-cover"
-                fetchPriority="high"
-              />
+            <p className="mt-4 inline-flex items-center gap-2 font-mono text-xs font-medium text-slate-600">
+              <Sparkles className="h-3.5 w-3.5 text-[#d97706]" />
+              <span>{copy.hero.livePulse}</span>
+            </p>
+
+            {/* Architectural House Parking Hero Photography Frame with Floating Telemetry */}
+            <div className="group relative mt-8 overflow-hidden rounded-2xl border border-[#e2ddd3] bg-[#0b1120] shadow-[0_20px_50px_-15px_rgba(15,23,42,0.28)]">
+              <div className="relative overflow-hidden">
+                <img
+                  src="/banners/house-parking-hero.jpg"
+                  alt="Modern Bengaluru residential house compound with gated stone driveway and covered timber carport"
+                  className="aspect-[16/9] w-full object-cover transition-transform duration-700 group-hover:scale-[1.02]"
+                  fetchPriority="high"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-slate-950/20"
+                />
+
+                {/* Top-Left Frosted Corridor Tag */}
+                <div className="glass-telemetry absolute left-3.5 top-3.5 hidden items-center gap-2 rounded-xl px-3 py-2 sm:flex">
+                  <MapPin className="h-4 w-4 text-[#d97706]" />
+                  <div>
+                    <p className="text-[11px] font-bold text-slate-900">
+                      {copy.hero.overlayCorridorTitle}
+                    </p>
+                    <p className="font-mono text-[10px] text-slate-600">
+                      {copy.hero.overlayCorridorSub}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Bottom-Left Frosted Host Trust Tag */}
+                <div className="glass-telemetry absolute bottom-3.5 left-3.5 flex items-center gap-2 rounded-xl px-3 py-2">
+                  <ShieldCheck className="h-4 w-4 text-[#047857]" />
+                  <div>
+                    <p className="text-[11px] font-bold text-slate-900">
+                      {copy.hero.overlayTrustTitle}
+                    </p>
+                    <p className="text-[10px] text-slate-600">
+                      {copy.hero.overlayTrustSub}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Bottom-Right Electric Emerald QR + ANPR Badge */}
+                <div className="absolute bottom-3.5 right-3.5 hidden items-center gap-2 rounded-xl border border-emerald-400/40 bg-[#047857]/95 px-3 py-2 text-white shadow-lg backdrop-blur-md sm:flex">
+                  <QrCode className="h-4 w-4 text-emerald-200" />
+                  <div className="text-right">
+                    <p className="font-mono text-[11px] font-bold tracking-wide">
+                      {copy.hero.overlayPassBadge}
+                    </p>
+                    <p className="text-[10px] text-emerald-100">
+                      {copy.hero.overlayPassSub}
+                    </p>
+                  </div>
+                </div>
+              </div>
 
               <div className="grid gap-3 divide-y divide-slate-800/80 border-t border-slate-800/80 bg-[#0b1120] px-5 py-4 text-white md:grid-cols-3 md:divide-x md:divide-y-0">
                 <div className="flex items-center gap-2.5 pt-1 md:pt-0">
@@ -350,7 +407,7 @@ export default function Login() {
                     key={item.title}
                     type="button"
                     onClick={() => handleFindParking("/search")}
-                    className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-[#e2ddd3] bg-white text-left shadow-[0_1px_3px_rgba(0,0,0,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#047857]/40 hover:shadow-md"
+                    className="pop-card group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-[#e2ddd3] bg-white text-left hover:border-[#047857]/50"
                   >
                     <div className="h-40 w-full overflow-hidden bg-slate-100">
                       <img
@@ -389,6 +446,80 @@ export default function Login() {
                     </div>
                   </button>
                 ))}
+              </div>
+            </div>
+
+            {/* Bento Trust & Driveway Potential Row */}
+            <div className="mt-7 grid gap-4 lg:grid-cols-[1.35fr_0.95fr]">
+              <div className="rounded-2xl border border-[#e2ddd3] bg-white p-5 shadow-sm">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-[#047857]">
+                    <ShieldCheck className="h-4 w-4" />
+                  </span>
+                  <h3 className="font-heading text-sm font-bold text-slate-900">
+                    {copy.hero.bentoTrustTitle}
+                  </h3>
+                </div>
+                <div className="mt-4 space-y-3">
+                  {copy.hero.bentoTrustPoints.map((pt, idx) => (
+                    <div key={pt.title} className="flex items-start gap-2.5">
+                      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[#047857]">
+                        {idx === 0 ? (
+                          <KeyRound className="h-3.5 w-3.5" />
+                        ) : idx === 1 ? (
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                        ) : (
+                          <QrCode className="h-3.5 w-3.5" />
+                        )}
+                      </span>
+                      <div>
+                        <p className="text-xs font-bold text-slate-900">{pt.title}</p>
+                        <p className="text-[11px] leading-4 text-slate-600">{pt.desc}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col justify-between rounded-2xl border border-amber-200/80 bg-gradient-to-br from-[#f4efe4] via-[#faf6ec] to-amber-50/70 p-5 shadow-sm">
+                <div>
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#b45309]">
+                    {copy.hero.bentoHostEyebrow}
+                  </span>
+                  <h3 className="mt-1 font-heading text-base font-bold text-slate-900">
+                    {copy.hero.bentoHostTitle}
+                  </h3>
+                  <p className="mt-1 text-xs leading-5 text-slate-600">
+                    {copy.hero.bentoHostDesc}
+                  </p>
+                </div>
+
+                <div className="my-3.5 flex items-center justify-between rounded-xl border border-amber-200/80 bg-white px-3.5 py-2.5 shadow-sm">
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      {copy.hero.bentoHostStatLabel}
+                    </p>
+                    <p className="font-heading text-base font-extrabold text-[#047857]">
+                      {copy.hero.bentoHostStatValue}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleListSpace}
+                    className="bg-[#d97706] text-white hover:bg-[#b45309]"
+                  >
+                    {copy.hero.ctaList}
+                  </Button>
+                </div>
+
+                <p className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+                  <span>{copy.hero.bentoHostFeeNote}</span>
+                  <span className="inline-flex items-center gap-1 font-mono font-semibold text-[#047857]">
+                    <Clock className="h-3 w-3" />
+                    24/7
+                  </span>
+                </p>
               </div>
             </div>
 
@@ -443,20 +574,28 @@ export default function Login() {
           ref={loginPanelRef}
           id="login-panel"
           aria-label="Sign in to ParkMitra"
-          className="border-b border-[#e2ddd3] bg-[#0b1120] text-slate-200 md:col-start-2 md:row-start-1 md:row-span-6 md:border-b-0 md:border-l md:border-slate-800/80"
+          className="relative overflow-hidden border-b border-[#e2ddd3] bg-[#070d18] text-slate-200 md:col-start-2 md:row-start-1 md:row-span-6 md:border-b-0 md:border-l md:border-slate-800/80"
         >
-          <div className="mx-auto flex max-w-md flex-col justify-between px-5 py-8 sm:px-8 md:sticky md:top-0 md:min-h-screen md:max-w-none md:px-7 md:py-7 lg:px-9">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-emerald-500/15 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-amber-500/15 blur-3xl"
+          />
+          <div className="relative z-10 mx-auto flex max-w-md flex-col justify-between px-5 py-8 sm:px-8 md:sticky md:top-0 md:min-h-screen md:max-w-none md:px-7 md:py-7 lg:px-9">
             <div className="flex items-center justify-between border-b border-slate-800/80 pb-4 font-mono text-[11px]">
-              <span className="font-semibold tracking-wider text-slate-400">
+              <span className="font-semibold tracking-wider text-slate-300">
                 {copy.auth.headerPass}
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-800/50 bg-amber-950/40 px-2.5 py-0.5 font-medium text-amber-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 font-medium text-emerald-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                 {copy.auth.accountRequired}
               </span>
             </div>
 
-            <div className="my-6 rounded-2xl border border-slate-100 bg-white p-6 text-slate-900 shadow-[0_25px_50px_-12px_rgba(0,0,0,0.45)] sm:p-7 md:my-auto">
+            <div className="my-6 rounded-3xl border border-white/80 bg-white p-6 text-slate-900 shadow-[0_28px_60px_-15px_rgba(0,0,0,0.6),0_0_0_1px_rgba(255,255,255,0.1)] sm:p-7 md:my-auto">
               <div className="mb-5 text-center">
                 <BrandLogo className="mx-auto h-9 w-auto object-contain" />
                 <h2 className="mt-4 font-heading text-xl font-bold tracking-tight text-slate-900">

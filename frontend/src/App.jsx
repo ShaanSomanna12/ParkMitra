@@ -7,6 +7,7 @@ import Home from "./pages/Home"
 import Search from "./pages/Search"
 import ParkingDetails from "./pages/ParkingDetails"
 import PaymentPage from "./pages/PaymentPage"
+import ProfilePage from "./pages/ProfilePage"
 import CheckInPage from "./pages/CheckInPage"
 import UserDashboard from "./pages/UserDashboard"
 import OwnerDashboard from "./pages/OwnerDashboard"
@@ -25,6 +26,7 @@ export default function App() {
         <Route path="/payment/:bookingId" element={<PaymentPage />} />
         <Route path="/check-in/:bookingId" element={<CheckInPage />} />
         <Route path="/dashboard" element={<UserDashboard />} />
+        <Route path="/profile" element={<ProfilePage />} />
         <Route path="/owner" element={<OwnerDashboard />} />
         <Route path="/owner/dashboard" element={<OwnerDashboard />} />
       </Route>

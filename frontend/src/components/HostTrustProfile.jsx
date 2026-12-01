@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
+import { Skeleton } from "@/components/ui/skeleton"
 import { apiFetch } from "@/lib/api"
 import { formatDate } from "@/lib/format"
 import {
@@ -274,26 +275,38 @@ export default function HostTrustProfile({ onProfileUpdated, onProceedToHost }) 
 
   if (loading) {
     return (
-      <Card>
-        <CardContent className="flex items-center justify-center gap-2 py-14 text-sm text-slate-500">
-          <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-          Loading host verification profile...
-        </CardContent>
-      </Card>
+      <div className="space-y-6" role="status" aria-label="Loading host trust profile">
+        <div className="rounded-xl border border-slate-200 bg-white p-6">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-2.5">
+              <Skeleton className="h-5 w-44" />
+              <Skeleton className="h-6 w-80 max-w-full" />
+              <Skeleton className="h-4 w-96 max-w-full" />
+            </div>
+            <Skeleton className="h-24 w-full rounded-lg lg:w-72" />
+          </div>
+        </div>
+        <div className="grid gap-6 lg:grid-cols-[1.35fr_0.85fr]">
+          <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+          <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-20 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </div>
+        </div>
+      </div>
     )
   }
 
   return (
     <div className="space-y-6">
       {/* Trust Readiness Banner */}
-      <Card
-        className={cn(
-          "border",
-          livePreview.verified
-            ? "border-emerald-200 bg-gradient-to-br from-emerald-50/80 via-white to-white"
-            : "border-amber-200 bg-gradient-to-br from-amber-50/70 via-white to-white"
-        )}
-      >
+      <Card className="border-slate-200 bg-white">
         <CardContent className="flex flex-col gap-5 pt-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">

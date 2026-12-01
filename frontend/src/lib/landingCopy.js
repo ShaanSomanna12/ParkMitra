@@ -17,6 +17,36 @@ export const LANDING_COPY = {
         "Park in gated home driveways across Karnataka, or earn from your spare space.",
       ctaFind: "Find House Parking",
       ctaList: "List Your Home Space",
+      verifiedNetwork: "VERIFIED NETWORK",
+      livePulse: "QR Gate Pass · Phone CCTV Plate OCR · Host Trust Score",
+      overlayCorridorTitle: "Bengaluru · Mysuru · Mangaluru",
+      overlayCorridorSub: "Verified residential driveways",
+      overlayTrustTitle: "100% Verified Genuine Hosts",
+      overlayTrustSub: "Keep your keys · Lockable gate",
+      overlayPassBadge: "QR GATE PASS",
+      overlayPassSub: "Live CCTV ANPR Match",
+      bentoTrustTitle: "Resident Host Trust System",
+      bentoTrustPoints: [
+        {
+          title: "Keep Your Car Keys Always",
+          desc: "Self-park gated driveways — drivers lock their own vehicle.",
+        },
+        {
+          title: "Verified Identity & Address Hosts",
+          desc: "Every host completes gate phone, masked Gov ID & property proof.",
+        },
+        {
+          title: "QR + Live Plate Verification",
+          desc: "Single-use QR check-in paired with camera number-plate OCR.",
+        },
+      ],
+      bentoHostEyebrow: "HOUSE OWNER EARNINGS",
+      bentoHostTitle: "Monetize Your Spare Driveway",
+      bentoHostDesc:
+        "Complete your 100/100 Host Trust Profile once and start accepting verified Karnataka drivers.",
+      bentoHostStatLabel: "Host Control",
+      bentoHostStatValue: "100% Custom Rates",
+      bentoHostFeeNote: "Zero listing fee · Stripe Checkout",
       strip: [
         {
           title: "Private House Bays",
@@ -235,6 +265,36 @@ export const LANDING_COPY = {
         "ಕರ್ನಾಟಕದಾದ್ಯಂತ ಸುರಕ್ಷಿತ ಮನೆ ಪಾರ್ಕಿಂಗ್ ಹುಡುಕಿ, ಅಥವಾ ನಿಮ್ಮ ಖಾಲಿ ಜಾಗದಿಂದ ಗಳಿಸಿ.",
       ctaFind: "ಮನೆ ಪಾರ್ಕಿಂಗ್ ಹುಡುಕಿ",
       ctaList: "ನಿಮ್ಮ ಮನೆ ಜಾಗ ನೀಡಿ",
+      verifiedNetwork: "ದೃಢೀಕೃತ ಜಾಲ",
+      livePulse: "QR ಗೇಟ್ ಪಾಸ್ · ಫೋನ್ CCTV ಪ್ಲೇಟ್ OCR · ಹೋಸ್ಟ್ ಟ್ರಸ್ಟ್ ಸ್ಕೋರ್",
+      overlayCorridorTitle: "ಬೆಂಗಳೂರು · ಮೈಸೂರು · ಮಂಗಳೂರು",
+      overlayCorridorSub: "ದೃಢೀಕೃತ ಮನೆ ಡ್ರೈವ್‌ವೇಗಳು",
+      overlayTrustTitle: "100% ದೃಢೀಕೃತ ಮನೆ ಮಾಲೀಕರು",
+      overlayTrustSub: "ನಿಮ್ಮ ಕಾರಿನ ಕೀ ನಿಮ್ಮಲ್ಲೇ · ಸುರಕ್ಷಿತ ಗೇಟ್",
+      overlayPassBadge: "QR ಗೇಟ್ ಪಾಸ್",
+      overlayPassSub: "ಲೈವ್ CCTV ANPR ಪರಿಶೀಲನೆ",
+      bentoTrustTitle: "ಮನೆ ಮಾಲೀಕರ ನಂಬಿಕೆ ವ್ಯವಸ್ಥೆ",
+      bentoTrustPoints: [
+        {
+          title: "ಕಾರಿನ ಕೀ ಯಾವಾಗಲೂ ನಿಮ್ಮಲ್ಲೇ",
+          desc: "ಸ್ವಂತ ಪಾರ್ಕಿಂಗ್ — ವಾಹನದ ಕೀ ಯಾರಿಗೂ ನೀಡುವ ಅಗತ್ಯವಿಲ್ಲ.",
+        },
+        {
+          title: "ದೃಢೀಕೃತ ಗುರುತು ಮತ್ತು ವಿಳಾಸ",
+          desc: "ಮಾಲೀಕರ ಫೋನ್, ID ಹಾಗೂ ಮನೆ ದಾಖಲೆ ಪರಿಶೀಲನೆ ಕಡ್ಡಾಯ.",
+        },
+        {
+          title: "QR ಮತ್ತು ಲೈವ್ ಪ್ಲೇಟ್ ಪರಿಶೀಲನೆ",
+          desc: "ಒಮ್ಮೆ ಬಳಕೆಯ QR ಪಾಸ್ ಹಾಗೂ ಕ್ಯಾಮೆರಾ ನಂಬರ್ ಪ್ಲೇಟ್ OCR.",
+        },
+      ],
+      bentoHostEyebrow: "ಮನೆ ಮಾಲೀಕರ ಗಳಿಕೆ",
+      bentoHostTitle: "ನಿಮ್ಮ ಖಾಲಿ ಜಾಗದಿಂದ ಗಳಿಸಿ",
+      bentoHostDesc:
+        "100/100 ಹೋಸ್ಟ್ ಟ್ರಸ್ಟ್ ಪ್ರೊಫೈಲ್ ಪೂರ್ಣಗೊಳಿಸಿ ದೃಢೀಕೃತ ಚಾಲಕರಿಗೆ ಪಾರ್ಕಿಂಗ್ ನೀಡಿ.",
+      bentoHostStatLabel: "ಮಾಲೀಕರ ನಿಯಂತ್ರಣ",
+      bentoHostStatValue: "ಸ್ವಂತ ದರ ನಿಗದಿ",
+      bentoHostFeeNote: "ಶೂನ್ಯ ಪಟ್ಟಿ ಶುಲ್ಕ · Stripe ಪಾವತಿ",
       strip: [
         {
           title: "ಖಾಸಗಿ ಮನೆ ಬೇಗಳು",

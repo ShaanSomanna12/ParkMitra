@@ -72,6 +72,20 @@ function getVerdictCode(verdict) {
   return "MISMATCH"
 }
 
+function normalizeCctvPreviewUrl(rawUrl) {
+  const trimmed = (rawUrl || "").trim()
+  if (!trimmed) return ""
+  try {
+    const parsed = new URL(trimmed)
+    if (!parsed.pathname || parsed.pathname === "/") {
+      parsed.pathname = "/video"
+    }
+    return parsed.toString()
+  } catch {
+    return trimmed
+  }
+}
+
 export default function OwnerGateVerification({ onSessionChanged }) {
   const [bookings, setBookings] = useState([])
   const [logs, setLogs] = useState([])
@@ -91,7 +105,15 @@ export default function OwnerGateVerification({ onSessionChanged }) {
   const [selectedPlateCameraId, setSelectedPlateCameraId] = useState("")
   const [plateCamActive, setPlateCamActive] = useState(false)
   const [plateCamError, setPlateCamError] = useState("")
-  const [phoneStreamUrl, setPhoneStreamUrl] = useState("")
+  const [phoneStreamUrl, setPhoneStreamUrl] = useState(() => {
+    try {
+      return localStorage.getItem("parkmitra_cctv_stream_url") || ""
+    } catch {
+      return ""
+    }
+  })
+  const [cctvPreviewActive, setCctvPreviewActive] = useState(false)
+  const [cctvPreviewError, setCctvPreviewError] = useState("")
   const [plateSubmitting, setPlateSubmitting] = useState(false)
   const [plateResult, setPlateResult] = useState(null)
   const [plateError, setPlateError] = useState("")
@@ -336,6 +358,8 @@ export default function OwnerGateVerification({ onSessionChanged }) {
   }
 
   async function startPlateCamera(overrideCameraId = "") {
+    setCctvPreviewActive(false)
+    setCctvPreviewError("")
     stopPlateCamera()
     await stopQrScanner()
     setPlateCamError("")
@@ -472,6 +496,27 @@ export default function OwnerGateVerification({ onSessionChanged }) {
     }
   }
 
+  function toggleCctvPreview() {
+    if (cctvPreviewActive) {
+      setCctvPreviewActive(false)
+      setCctvPreviewError("")
+      return
+    }
+    if (!phoneStreamUrl.trim()) {
+      setPlateError("Enter your phone CCTV / IP Webcam URL first.")
+      return
+    }
+    stopPlateCamera()
+    setPlateError("")
+    setCctvPreviewError("")
+    try {
+      localStorage.setItem("parkmitra_cctv_stream_url", phoneStreamUrl.trim())
+    } catch {
+      // Ignore storage failures
+    }
+    setCctvPreviewActive(true)
+  }
+
   async function verifyPhoneStream() {
     if (!activeBookingId) {
       setPlateError("Select a checked-in booking before verifying a vehicle plate.")
@@ -481,6 +526,12 @@ export default function OwnerGateVerification({ onSessionChanged }) {
     if (!phoneStreamUrl.trim()) {
       setPlateError("Enter the MJPEG URL shown by your phone camera app.")
       return
+    }
+
+    try {
+      localStorage.setItem("parkmitra_cctv_stream_url", phoneStreamUrl.trim())
+    } catch {
+      // Ignore storage failures
     }
 
     stopPlateCamera()
@@ -861,18 +912,30 @@ export default function OwnerGateVerification({ onSessionChanged }) {
 
             <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
               <Label htmlFor="phone-camera-stream" className="text-xs text-slate-700">
-                Phone IP camera MJPEG URL
+                Phone CCTV / IP camera URL
               </Label>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Input
                   id="phone-camera-stream"
                   type="url"
                   value={phoneStreamUrl}
-                  onChange={(event) => setPhoneStreamUrl(event.target.value)}
+                  onChange={(event) => {
+                    setPhoneStreamUrl(event.target.value)
+                    setCctvPreviewError("")
+                  }}
                   placeholder="http://192.168.1.5:8080/video"
                   disabled={plateSubmitting}
                   className="h-10 flex-1 font-mono text-xs"
                 />
+                <Button
+                  type="button"
+                  variant={cctvPreviewActive ? "dark" : "outline"}
+                  onClick={toggleCctvPreview}
+                  disabled={plateSubmitting || !phoneStreamUrl.trim()}
+                  className="gap-1.5"
+                >
+                  {cctvPreviewActive ? "Hide CCTV" : "Preview CCTV"}
+                </Button>
                 <Button
                   type="button"
                   onClick={() => void verifyPhoneStream()}
@@ -892,10 +955,15 @@ export default function OwnerGateVerification({ onSessionChanged }) {
                   )}
                 </Button>
               </div>
+              {cctvPreviewError && (
+                <p className="text-[11px] font-medium text-amber-800">
+                  {cctvPreviewError}
+                </p>
+              )}
               <p className="text-[11px] leading-5 text-slate-500">
-                Enter the HTTP MJPEG URL from your phone camera app. Keep the phone and
-                ParkMitra backend on the same Wi-Fi; the laptop backend fetches a frame
-                and runs EasyOCR. The laptop webcam remains available below as a fallback.
+                Paste your IP Webcam link (e.g. <code>http://&lt;phone-ip&gt;:8080/video</code> or{" "}
+                <code>http://&lt;phone-ip&gt;:8080</code>). Click <strong>Preview CCTV</strong> to aim the
+                camera live, then click <strong>Capture phone frame &amp; verify</strong> once a vehicle checks in.
               </p>
             </div>
 
@@ -947,7 +1015,29 @@ export default function OwnerGateVerification({ onSessionChanged }) {
                 </div>
               )}
 
-              {!plateCamActive && (
+              {!plateCamActive && cctvPreviewActive && (
+                <div className="relative aspect-[16/10] w-full bg-slate-950">
+                  <img
+                    src={normalizeCctvPreviewUrl(phoneStreamUrl)}
+                    alt="Live phone CCTV stream"
+                    className="h-full w-full object-cover"
+                    onError={() =>
+                      setCctvPreviewError(
+                        "Browser could not render live preview URL. Try appending /video — backend Capture still tries /shot.jpg & /video."
+                      )
+                    }
+                  />
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-slate-950/15">
+                    <div className="relative h-24 w-[78%] max-w-xs rounded-lg border-2 border-dashed border-emerald-400 bg-emerald-500/5 shadow-[0_0_0_9999px_rgba(15,23,42,0.28)]">
+                      <span className="absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-slate-950/85 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+                        Live CCTV · Align plate inside box
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {!plateCamActive && !cctvPreviewActive && (
                 <div className="flex aspect-[16/10] flex-col items-center justify-center p-6 text-center text-slate-300">
                   {snapshotUrl ? (
                     <img

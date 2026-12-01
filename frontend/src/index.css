@@ -151,6 +151,40 @@
     background-size: 20px 20px;
   }
 
+  .pop-aura-hero {
+    background-image:
+      radial-gradient(600px circle at 12% 10%, rgba(16, 185, 129, 0.14), transparent 55%),
+      radial-gradient(520px circle at 88% 22%, rgba(217, 119, 6, 0.12), transparent 55%),
+      radial-gradient(rgba(15, 23, 42, 0.045) 1px, transparent 1px);
+    background-size: auto, auto, 20px 20px;
+  }
+
+  .pop-gradient-text {
+    background: linear-gradient(125deg, #047857 0%, #059669 52%, #d97706 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .glass-telemetry {
+    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 10px 26px -8px rgba(15, 23, 42, 0.25);
+  }
+
+  .pop-card {
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 220ms ease;
+  }
+
+  .pop-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 18px 36px -14px rgba(4, 120, 87, 0.16), 0 4px 12px rgba(15, 23, 42, 0.05);
+  }
+
   .location-pin-icon {
     background: transparent;
     border: 0;

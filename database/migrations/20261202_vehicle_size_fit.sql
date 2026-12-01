@@ -17,6 +17,7 @@ where up.account_id = b.user_id
 
 update public.bookings
 set vehicle_size = 'sedan'
+
 where vehicle_size is null;
 
 alter table public.bookings
