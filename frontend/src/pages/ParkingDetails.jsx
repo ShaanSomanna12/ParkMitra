@@ -1,55 +1,42 @@
 import { useEffect, useMemo, useState } from "react"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
 import {
+  ArrowLeft,
   BadgeCheck,
+  CalendarDays,
   Camera,
+  Car,
   ChevronDown,
   Clock,
+  Heart,
   Lightbulb,
   Loader2,
   MapPin,
+  ShieldCheck,
   Star,
+  Warehouse,
 } from "lucide-react"
 
 import AppHeader from "@/components/AppHeader"
 import AppFooter from "@/components/AppFooter"
-
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Separator } from "@/components/ui/separator"
+import { apiFetch, getAccessToken } from "@/lib/api"
+import {
+  formatCurrency,
+  formatDate,
+  formatTime,
+  getDefaultBookingDate,
+  getDefaultTimeWindow,
+} from "@/lib/format"
 import { PARKING_IMAGES } from "@/lib/parkingImages"
+import { cn } from "@/lib/utils"
 
-const API_URL =
-  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
-
-const DEMO_REVIEWS = [
-  {
-    name: "Maya L.",
-    initials: "ML",
-    rating: 5,
-    date: "2 weeks ago",
-    comment:
-      "Easy to find, exactly as described, and plenty of room to park. I would happily book this space again.",
-  },
-  {
-    name: "Daniel R.",
-    initials: "DR",
-    rating: 4,
-    date: "1 month ago",
-    comment:
-      "A convenient spot in a great location. Entry instructions were clear and the area felt secure.",
-  },
-  {
-    name: "Priya S.",
-    initials: "PS",
-    rating: 5,
-    date: "2 months ago",
-    comment:
-      "Smooth booking experience and a very tidy parking space. Perfect for an afternoon visit nearby.",
-  },
-]
+const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 export default function ParkingDetails() {
   const { parkingId } = useParams()
@@ -57,109 +44,123 @@ export default function ParkingDetails() {
   const location = useLocation()
 
   const [parking, setParking] = useState(null)
+  const [reviews, setReviews] = useState([])
+  const [isFavourite, setIsFavourite] = useState(false)
   const [loading, setLoading] = useState(true)
   const [booking, setBooking] = useState(false)
   const [error, setError] = useState("")
 
-  const [date, setDate] = useState("2026-09-01")
-  const [startTime, setStartTime] = useState("14:00")
-  const [endTime, setEndTime] = useState("16:00")
+  const defaultWindow = useMemo(() => getDefaultTimeWindow(), [])
+  const [date, setDate] = useState(getDefaultBookingDate)
+  const [startTime, setStartTime] = useState(defaultWindow.startTime)
+  const [endTime, setEndTime] = useState(defaultWindow.endTime)
+  const [vehiclePlate, setVehiclePlate] = useState("")
 
-  // ---------------------------------------------------------
-  // Load parking space from FastAPI
-  // ---------------------------------------------------------
   useEffect(() => {
+    let active = true
+
     async function loadParking() {
       try {
         setLoading(true)
         setError("")
 
-        const response = await fetch(
-          `${API_URL}/parking/${parkingId}`
-        )
+        const [spaceData, reviewsData] = await Promise.all([
+          apiFetch(`/parking/${parkingId}`),
+          apiFetch(`/parking/${parkingId}/reviews`).catch(() => []),
+        ])
 
-        const data = await response.json()
+        if (!active) return
+        setParking(spaceData)
+        setReviews(Array.isArray(reviewsData) ? reviewsData : [])
 
-        if (!response.ok) {
-          throw new Error(
-            data?.detail || "Parking space not found."
-          )
+        if (getAccessToken()) {
+          try {
+            const [favs, profile] = await Promise.all([
+              apiFetch("/favourites").catch(() => []),
+              apiFetch("/users/me").catch(() => null),
+            ])
+            if (active && Array.isArray(favs)) {
+              setIsFavourite(
+                favs.some((f) => f.parking_id === spaceData.parking_id)
+              )
+            }
+            if (active && profile?.license_plate) {
+              setVehiclePlate(profile.license_plate)
+            }
+          } catch {
+            // Non-blocking
+          }
         }
-
-        setParking(data)
       } catch (err) {
+        if (!active) return
+        if (err?.status === 401) {
+          navigate("/", {
+            replace: true,
+            state: {
+              redirectTo: `${location.pathname}${location.search}`,
+              intent: "find",
+            },
+          })
+          return
+        }
         console.error("Parking load error:", err)
-
         setError(
-          err instanceof Error
-            ? err.message
-            : "Parking space not found."
+          err instanceof Error ? err.message : "Parking space not found."
         )
       } finally {
-        setLoading(false)
+        if (active) setLoading(false)
       }
     }
 
     loadParking()
-  }, [parkingId])
+    return () => {
+      active = false
+    }
+  }, [parkingId, navigate, location.pathname, location.search])
 
-  // ---------------------------------------------------------
-  // Calculate estimated price for display
-  // Backend still calculates the authoritative total
-  // ---------------------------------------------------------
+  const durationHours = useMemo(() => {
+    if (!startTime || !endTime) return 0
+    const [sh, sm] = startTime.split(":").map(Number)
+    const [eh, em] = endTime.split(":").map(Number)
+    const minutes = eh * 60 + em - (sh * 60 + sm)
+    return minutes > 0 ? minutes / 60 : 0
+  }, [startTime, endTime])
+
   const estimatedTotal = useMemo(() => {
-    if (!parking || !startTime || !endTime) {
-      return 0
+    if (!parking || durationHours <= 0) return 0
+    return durationHours * Number(parking.hourly_rate)
+  }, [parking, durationHours])
+
+  async function toggleFavourite() {
+    if (!getAccessToken()) {
+      navigate("/")
+      return
     }
-
-    const [startHour, startMinute] =
-      startTime.split(":").map(Number)
-
-    const [endHour, endMinute] =
-      endTime.split(":").map(Number)
-
-    const start =
-      startHour * 60 + startMinute
-
-    const end =
-      endHour * 60 + endMinute
-
-    const minutes = end - start
-
-    if (minutes <= 0) {
-      return 0
+    const next = !isFavourite
+    setIsFavourite(next)
+    try {
+      await apiFetch(`/favourites/${parkingId}`, {
+        method: next ? "POST" : "DELETE",
+      })
+    } catch {
+      setIsFavourite(!next)
     }
+  }
 
-    const hours = minutes / 60
-
-    return (
-      hours * Number(parking.hourly_rate)
-    )
-  }, [parking, startTime, endTime])
-
-  // ---------------------------------------------------------
-  // Create booking
-  // ---------------------------------------------------------
   async function handleBooking() {
-    const token =
-      localStorage.getItem("access_token")
-
+    const token = getAccessToken()
     if (!token) {
       navigate("/")
       return
     }
 
     if (!date || !startTime || !endTime) {
-      setError(
-        "Please select a date, start time and end time."
-      )
+      setError("Please select a date, start time, and end time.")
       return
     }
 
     if (endTime <= startTime) {
-      setError(
-        "End time must be after start time."
-      )
+      setError("End time must be after start time.")
       return
     }
 
@@ -167,102 +168,73 @@ export default function ParkingDetails() {
       setBooking(true)
       setError("")
 
-      const response = await fetch(
-        `${API_URL}/bookings`,
-        {
-          method: "POST",
+      const cleanedPlate = vehiclePlate.replace(/[^a-zA-Z0-9]/g, "").toUpperCase()
+      const data = await apiFetch("/bookings", {
+        method: "POST",
+        body: JSON.stringify({
+          parking_id: parkingId,
+          booking_date: date,
+          start_time: `${startTime}:00`,
+          end_time: `${endTime}:00`,
+          expected_plate: cleanedPlate || null,
+        }),
+      })
 
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
+      if (cleanedPlate.length >= 4) {
+        apiFetch("/users/me", {
+          method: "PATCH",
+          body: JSON.stringify({ license_plate: cleanedPlate }),
+        }).catch(() => {})
+      }
 
-          body: JSON.stringify({
-            parking_id: parkingId,
-            booking_date: date,
-            start_time: `${startTime}:00`,
-            end_time: `${endTime}:00`,
-          }),
-        }
-      )
-
-      const data = await response.json()
-
-      if (response.status === 401) {
-        localStorage.removeItem(
-          "access_token"
-        )
-
+      navigate(`/payment/${data.id}`)
+    } catch (err) {
+      console.error("Booking creation error:", err)
+      if (err?.status === 401) {
         navigate("/")
         return
       }
-
-      if (!response.ok) {
-        throw new Error(
-          data?.detail ||
-            "Could not create booking."
-        )
-      }
-
-      // Booking successfully created.
-      // Send user to confirmation/payment page.
-      navigate(`/payment/${data.id}`)
-    } catch (err) {
-      console.error(
-        "Booking creation error:",
-        err
-      )
-
       setError(
-        err instanceof Error
-          ? err.message
-          : "Could not create booking."
+        err instanceof Error ? err.message : "Could not create booking."
       )
     } finally {
       setBooking(false)
     }
   }
 
-  // ---------------------------------------------------------
-  // Loading
-  // ---------------------------------------------------------
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
-        <div role="status" aria-live="polite" className="flex flex-col items-center gap-3">
-          <Loader2 className="h-7 w-7 animate-spin text-emerald-500" />
-
-          <p className="text-sm text-slate-500">
-            Loading parking space...
-          </p>
+      <div className="flex min-h-screen flex-col bg-slate-50">
+        <AppHeader />
+        <div
+          id="main-content"
+          role="status"
+          aria-live="polite"
+          className="flex flex-1 flex-col items-center justify-center gap-3"
+        >
+          <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
+          <p className="text-sm text-slate-500">Loading parking space...</p>
         </div>
       </div>
     )
   }
 
-  // ---------------------------------------------------------
-  // Error
-  // ---------------------------------------------------------
   if (!parking) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-        <Card className="w-full max-w-md">
-          <CardContent className="space-y-4 p-6 text-center">
-            <p role="alert" className="text-red-700">
-              {error ||
-                "Parking space not found."}
-            </p>
-
-            <Button
-              variant="outline"
-              onClick={() =>
-                navigate("/search")
-              }
-            >
-              Back to search
-            </Button>
-          </CardContent>
-        </Card>
+      <div className="flex min-h-screen flex-col bg-slate-50">
+        <AppHeader />
+        <div className="flex flex-1 items-center justify-center px-4">
+          <Card className="w-full max-w-md">
+            <CardContent className="space-y-4 pt-6 text-center">
+              <p role="alert" className="text-sm font-medium text-red-700">
+                {error || "Parking space not found."}
+              </p>
+              <Button variant="outline" onClick={() => navigate("/search")}>
+                Back to search
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
       </div>
     )
   }
@@ -270,460 +242,404 @@ export default function ParkingDetails() {
   const requestedImageIndex = Number(
     new URLSearchParams(location.search).get("image")
   )
-  const fallbackImage = Number.isInteger(requestedImageIndex) &&
+  const fallbackImage =
+    Number.isInteger(requestedImageIndex) &&
     requestedImageIndex >= 0 &&
     requestedImageIndex < PARKING_IMAGES.length
-    ? PARKING_IMAGES[requestedImageIndex]
-    : PARKING_IMAGES[0]
+      ? PARKING_IMAGES[requestedImageIndex]
+      : PARKING_IMAGES[0]
   const parkingImage =
     parking.image_url || location.state?.parkingImage || fallbackImage
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="flex min-h-screen flex-col bg-slate-50">
       <AppHeader />
 
-      <main id="main-content" className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        <div className="grid gap-8 lg:grid-cols-[1.5fr_0.8fr]">
+      <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
+        <div className="mb-5 flex items-center justify-between gap-4">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => navigate(-1)}
+            className="gap-1.5 text-slate-600"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to results
+          </Button>
 
-          {/* LEFT SIDE */}
-          <section>
-
-            <img
-              src={parkingImage}
-              alt={`${parking.parking_name} parking space`}
-              className="h-80 w-full rounded-3xl object-cover md:h-[430px]"
-              decoding="async"
-            />
-
-            <div className="mt-8">
-
-              {/* Open badge */}
-              <div className="flex flex-wrap gap-2">
-                <Badge
-                  className={
-                    parking.is_open
-                      ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100"
-                      : "bg-red-100 text-red-700 hover:bg-red-100"
-                  }
-                >
-                  {parking.is_open
-                    ? "Available"
-                    : "Unavailable"}
-                </Badge>
-
-                <Badge className="gap-1 border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-50">
-                  <BadgeCheck className="h-4 w-4" />
-                  Verified
-                </Badge>
-              </div>
-
-              {/* Parking name */}
-              <h1 className="mt-3 text-3xl font-extrabold text-slate-900">
-                {parking.parking_name}
-              </h1>
-
-              {/* Address */}
-              <div className="mt-2 flex items-center gap-2 text-slate-500">
-                <MapPin className="h-4 w-4" />
-
-                <span>
-                  {parking.address}
-                </span>
-              </div>
-
-              <p className="mt-2 text-sm font-medium text-slate-500">
-                {parking.location}
-              </p>
-
-              {/* Information */}
-              <div className="mt-6 grid gap-4 sm:grid-cols-2">
-
-                <Info
-                  icon={<Star />}
-                  title={`${parking.score}/5`}
-                  text={`${parking.review_count} reviews`}
-                />
-
-                <Info
-                  icon={<Clock />}
-                  title={
-                    parking.is_open
-                      ? "Open"
-                      : "Closed"
-                  }
-                  text="Parking availability"
-                />
-
-                <Info
-                  icon={<Lightbulb />}
-                  title={
-                    parking.has_lighting
-                      ? "Well-lit"
-                      : "Limited lighting"
-                  }
-                  text="Lighting"
-                />
-
-                <Info
-                  icon={<Camera />}
-                  title={
-                    parking.has_cctv
-                      ? "CCTV available"
-                      : "No CCTV"
-                  }
-                  text="Security"
-                />
-              </div>
-
-              {/* Description */}
-              {parking.description && (
-                <div className="mt-8 border-t pt-6">
-                  <h2 className="text-lg font-bold text-slate-900">
-                    About this space
-                  </h2>
-
-                  <p className="mt-2 text-sm leading-6 text-slate-600">
-                    {parking.description}
-                  </p>
-                </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={toggleFavourite}
+            className="gap-1.5"
+          >
+            <Heart
+              className={cn(
+                "h-4 w-4",
+                isFavourite ? "fill-red-500 text-red-500" : "text-slate-500"
               )}
+            />
+            {isFavourite ? "Saved" : "Save space"}
+          </Button>
+        </div>
 
-              {/* Owner */}
-              <div className="mt-8 border-t pt-6">
-                <h2 className="text-lg font-bold">
-                  Owner
-                </h2>
-
-                <div className="mt-3 flex items-center gap-2">
-                  <span className="font-semibold">
-                    {parking.owner?.full_name ||
-                      "ParkMitra Owner"}
+        <div className="grid gap-8 lg:grid-cols-[1.45fr_0.85fr]">
+          {/* Left Column */}
+          <div className="space-y-6">
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <img
+                src={parkingImage}
+                alt={`${parking.parking_name} parking space`}
+                className="h-72 w-full object-cover md:h-96"
+                decoding="async"
+              />
+              <div className="p-6">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
+                    {parking.parking_id}
                   </span>
+                  <Badge variant={parking.is_open ? "default" : "destructive"}>
+                    {parking.is_open ? "Available" : "Unavailable"}
+                  </Badge>
+                  <Badge variant="outline" className="gap-1">
+                    <BadgeCheck className="h-3.5 w-3.5 text-emerald-600" />
+                    Verified space
+                  </Badge>
+                </div>
 
-                  {parking.owner
-                    ?.verified_owner && (
-                    <BadgeCheck className="h-5 w-5 text-emerald-500" />
-                  )}
+                <h1 className="mt-3 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+                  {parking.parking_name}
+                </h1>
+
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-500">
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin className="h-4 w-4 shrink-0 text-slate-400" />
+                    {parking.address}
+                  </span>
+                  <span className="font-medium text-slate-700">{parking.location}</span>
+                </div>
+
+                {/* Spec Grid */}
+                <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <SpecCell
+                    icon={<Star className="h-4 w-4 fill-amber-400 text-amber-500" />}
+                    label="Rating"
+                    value={`${Number(parking.score ?? 0).toFixed(1)} / 5`}
+                  />
+                  <SpecCell
+                    icon={<Camera className="h-4 w-4 text-emerald-600" />}
+                    label="CCTV"
+                    value={parking.has_cctv ? "Monitored" : "Standard"}
+                  />
+                  <SpecCell
+                    icon={<Warehouse className="h-4 w-4 text-emerald-600" />}
+                    label="Cover"
+                    value={parking.is_covered ? "Covered" : "Open-air"}
+                  />
+                  <SpecCell
+                    icon={<Lightbulb className="h-4 w-4 text-emerald-600" />}
+                    label="Lighting"
+                    value={parking.has_lighting ? "Well-lit" : "Daylight"}
+                  />
+                </div>
+
+                {parking.description && (
+                  <div className="mt-6 border-t border-slate-100 pt-5">
+                    <h2 className="text-sm font-semibold text-slate-900">
+                      About this space
+                    </h2>
+                    <p className="mt-1.5 text-sm leading-6 text-slate-600">
+                      {parking.description}
+                    </p>
+                  </div>
+                )}
+
+                <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-5">
+                  <div>
+                    <p className="text-xs font-medium text-slate-500">Hosted by</p>
+                    <div className="mt-0.5 flex items-center gap-1.5">
+                      <span className="text-sm font-semibold text-slate-900">
+                        {parking.owner?.full_name || "ParkMitra Host"}
+                      </span>
+                      {parking.owner?.verified_owner && (
+                        <BadgeCheck className="h-4 w-4 text-emerald-600" />
+                      )}
+                    </div>
+                  </div>
+                  <Badge variant="secondary">Responds within 1 hr</Badge>
                 </div>
               </div>
+            </div>
 
-              {/* Additional parking information */}
-              <section className="mt-8 border-t pt-6" aria-labelledby="parking-info-heading">
-                <h2 id="parking-info-heading" className="text-xl font-bold text-slate-900">
-                  Things to know
-                </h2>
-
-                <p className="mt-1 text-sm text-slate-600">
-                  Review the space policies and access information before booking.
-                </p>
-
-                <div className="mt-5 divide-y divide-slate-200 overflow-hidden rounded-2xl border border-slate-200 bg-stone-50">
-                  <ExpandableInfo title="Cancellation policy">
-                    <p>
-                      Cancel up to 2 hours before your booking starts for a full refund.
-                      Cancellations made later may be charged for the first booked hour.
-                      Bookings that have already started are non-refundable.
-                    </p>
-                  </ExpandableInfo>
-
-                  <ExpandableInfo title="Host details">
-                    <p>
-                      Hosted by {parking.owner?.full_name || "a verified ParkMitra owner"}.
-                      The host typically responds within an hour and provides final entry
-                      instructions after your booking is confirmed.
-                    </p>
-                    <div className="mt-3 flex items-center gap-2 font-semibold text-emerald-800">
-                      <BadgeCheck className="h-4 w-4" aria-hidden="true" />
-                      Verified ParkMitra host
-                    </div>
-                  </ExpandableInfo>
-
-                  <ExpandableInfo title="Accessibility notes">
-                    <p>
-                      Vehicle access is step-free and suitable for standard passenger cars.
-                      Pedestrian access conditions may vary, so contact the host before booking
-                      if you need a wider bay or an accessible path to the street.
-                    </p>
-                  </ExpandableInfo>
-
-                  <ExpandableInfo title="Additional information">
-                    <ul className="list-disc space-y-2 pl-5">
-                      <li>Enter your vehicle registration before arrival.</li>
-                      <li>Park only within the marked bay shown in the arrival instructions.</li>
-                      <li>Do not leave personal items or waste in the parking space.</li>
-                      <li>Electric vehicle charging is not included unless the host confirms it.</li>
-                    </ul>
-                  </ExpandableInfo>
-                </div>
-              </section>
-
-              {/* Demo reviews */}
-              <section className="mt-8 border-t pt-6" aria-labelledby="reviews-heading">
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <div>
-                    <h2 id="reviews-heading" className="text-xl font-bold text-slate-900">
-                      Guest reviews
-                    </h2>
-                    <p className="mt-1 text-sm text-slate-600">
-                      Feedback from recent ParkMitra bookings.
-                    </p>
+            {/* Availability Schedule */}
+            {Array.isArray(parking.availability) && parking.availability.length > 0 && (
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="flex items-center gap-2 text-sm">
+                    <Clock className="h-4 w-4 text-emerald-600" />
+                    Weekly operating hours
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {parking.availability.map((slot, idx) => (
+                      <div
+                        key={`${slot.day_of_week}-${idx}`}
+                        className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs"
+                      >
+                        <span className="font-semibold text-slate-700">
+                          {DAY_NAMES[slot.day_of_week] ?? `Day ${slot.day_of_week}`}
+                        </span>
+                        <span className="font-mono tabular-nums text-slate-600">
+                          {formatTime(slot.start_time)} – {formatTime(slot.end_time)}
+                        </span>
+                      </div>
+                    ))}
                   </div>
+                </CardContent>
+              </Card>
+            )}
 
-                  <div className="flex items-center gap-2 rounded-full bg-amber-50 px-3 py-2">
-                    <Star className="h-5 w-5 fill-amber-400 text-amber-600" aria-hidden="true" />
-                    <span className="font-bold text-slate-900">
-                      {Number(parking.score || 4.8).toFixed(1)}
+            {/* Policies */}
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm">Policies &amp; access notes</CardTitle>
+              </CardHeader>
+              <CardContent className="divide-y divide-slate-100 pt-0">
+                <ExpandableInfo title="Cancellation policy">
+                  Cancel up to 2 hours before your reservation starts for a full refund. Bookings that have already begun are non-refundable.
+                </ExpandableInfo>
+                <ExpandableInfo title="Gate pass &amp; arrival">
+                  After Stripe checkout completes, a unique QR Gate Pass is issued immediately for instant check-in on arrival.
+                </ExpandableInfo>
+                <ExpandableInfo title="Accessibility &amp; vehicle guidelines">
+                  Step-free bay access suitable for standard passenger cars. Park strictly within the assigned driveway or bay boundary.
+                </ExpandableInfo>
+              </CardContent>
+            </Card>
+
+            {/* Reviews */}
+            <Card>
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-sm">Driver reviews</CardTitle>
+                  <div className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800">
+                    <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                    <span className="tabular-nums">
+                      {Number(parking.score ?? 0).toFixed(1)}
                     </span>
-                    <span className="text-sm text-slate-600">
-                      ({parking.review_count || DEMO_REVIEWS.length})
+                    <span className="font-normal text-slate-500">
+                      ({reviews.length || parking.review_count || 0})
                     </span>
                   </div>
                 </div>
-
-                <div className="mt-5 grid gap-4">
-                  {DEMO_REVIEWS.map((review) => (
-                    <article
-                      key={review.name}
-                      className="rounded-2xl border border-slate-200 bg-stone-50 p-5"
-                    >
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="flex items-center gap-3">
-                          <div
-                            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-800"
-                            aria-hidden="true"
-                          >
-                            {review.initials}
-                          </div>
-
+              </CardHeader>
+              <CardContent>
+                {reviews.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50/50 p-6 text-center text-xs text-slate-500">
+                    No driver reviews yet. Complete a booking here to leave the first rating.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {reviews.map((review) => (
+                      <article key={review.id} className="py-4 first:pt-1 last:pb-1">
+                        <div className="flex items-center justify-between gap-2">
                           <div>
-                            <h3 className="font-bold text-slate-900">
-                              {review.name}
-                            </h3>
-                            <p className="text-sm text-slate-500">
-                              {review.date}
+                            <p className="text-sm font-semibold text-slate-900">
+                              {review.reviewer?.full_name || "ParkMitra Driver"}
+                            </p>
+                            <p className="text-xs text-slate-400">
+                              {formatDate(review.created_at)}
                             </p>
                           </div>
+                          <div className="flex gap-0.5">
+                            {[1, 2, 3, 4, 5].map((star) => (
+                              <Star
+                                key={star}
+                                className={cn(
+                                  "h-3.5 w-3.5",
+                                  star <= review.rating
+                                    ? "fill-amber-400 text-amber-500"
+                                    : "text-slate-200"
+                                )}
+                              />
+                            ))}
+                          </div>
                         </div>
-
-                        <ReviewStars rating={review.rating} />
-                      </div>
-
-                      <p className="mt-4 text-sm leading-6 text-slate-600">
-                        {review.comment}
-                      </p>
-                    </article>
-                  ))}
-                </div>
-              </section>
-            </div>
-          </section>
-
-          {/* RIGHT SIDE */}
-          <Card className="h-fit lg:sticky lg:top-6">
-            <CardContent className="space-y-5 p-6">
-
-              {/* Price */}
-              <div>
-                <span className="text-3xl font-extrabold text-slate-900">
-                  ₹
-                  {Number(
-                    parking.hourly_rate
-                  ).toFixed(2)}
-                </span>
-
-                <span className="text-slate-500">
-                  /hour
-                </span>
-              </div>
-
-              {/* Date */}
-              <div className="space-y-2">
-                <Label htmlFor="booking-date">
-                  Date
-                </Label>
-
-                <Input
-                  id="booking-date"
-                  type="date"
-                  value={date}
-                  onChange={(event) =>
-                    setDate(
-                      event.target.value
-                    )
-                  }
-                />
-              </div>
-
-              {/* Times */}
-              <div className="grid grid-cols-2 gap-3">
-
-                <div className="space-y-2">
-                  <Label htmlFor="start-time">
-                    Start
-                  </Label>
-
-                  <Input
-                    id="start-time"
-                    type="time"
-                    value={startTime}
-                    onChange={(event) =>
-                      setStartTime(
-                        event.target.value
-                      )
-                    }
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="end-time">
-                    End
-                  </Label>
-
-                  <Input
-                    id="end-time"
-                    type="time"
-                    value={endTime}
-                    onChange={(event) =>
-                      setEndTime(
-                        event.target.value
-                      )
-                    }
-                  />
-                </div>
-              </div>
-
-              {/* Price calculation */}
-              <div className="rounded-xl bg-slate-50 p-4 text-sm">
-
-                <div className="flex justify-between py-2">
-                  <span className="text-slate-500">
-                    Hourly rate
-                  </span>
-
-                  <strong>
-                    ₹
-                    {Number(
-                      parking.hourly_rate
-                    ).toFixed(2)}
-                  </strong>
-                </div>
-
-                <div className="flex justify-between border-t py-3">
-                  <span className="font-semibold">
-                    Estimated total
-                  </span>
-
-                  <strong className="text-lg">
-                    ₹
-                    {estimatedTotal.toFixed(
-                      2
-                    )}
-                  </strong>
-                </div>
-              </div>
-
-              {/* Error */}
-              {error && (
-                <div role="alert" aria-live="assertive" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                  {error}
-                </div>
-              )}
-
-              {/* Book */}
-              <Button
-                disabled={
-                  booking ||
-                  !parking.is_open
-                }
-                onClick={handleBooking}
-                aria-busy={booking}
-                className="h-14 w-full rounded-2xl bg-emerald-700 text-base font-bold hover:bg-emerald-800"
-              >
-                {booking ? (
-                  <>
-                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                    Creating booking...
-                  </>
-                ) : (
-                  "Book Now"
+                        {review.comment && (
+                          <p className="mt-2 text-sm leading-6 text-slate-600">
+                            {review.comment}
+                          </p>
+                        )}
+                      </article>
+                    ))}
+                  </div>
                 )}
-              </Button>
+              </CardContent>
+            </Card>
+          </div>
 
-              <p className="text-center text-sm text-slate-500">
-                You will review your booking
-                before continuing to payment.
-              </p>
+          {/* Right Column: Sticky Checkout Summary */}
+          <div>
+            <Card className="lg:sticky lg:top-20">
+              <CardHeader className="border-b border-slate-100 pb-4">
+                <div className="flex items-baseline justify-between">
+                  <div>
+                    <span className="font-mono text-2xl font-bold tabular-nums text-slate-900">
+                      {formatCurrency(parking.hourly_rate)}
+                    </span>
+                    <span className="ml-1 text-xs text-slate-500">/ hour</span>
+                  </div>
+                  <Badge variant="outline">Instant QR Pass</Badge>
+                </div>
+              </CardHeader>
 
-            </CardContent>
-          </Card>
+              <CardContent className="space-y-4 pt-5">
+                <div className="space-y-1.5">
+                  <Label htmlFor="booking-date" className="text-xs font-medium text-slate-600">
+                    <CalendarDays className="h-3.5 w-3.5 text-slate-400" />
+                    Booking date
+                  </Label>
+                  <Input
+                    id="booking-date"
+                    type="date"
+                    value={date}
+                    onChange={(event) => setDate(event.target.value)}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="start-time" className="text-xs font-medium text-slate-600">
+                      Start time
+                    </Label>
+                    <Input
+                      id="start-time"
+                      type="time"
+                      value={startTime}
+                      onChange={(event) => setStartTime(event.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="end-time" className="text-xs font-medium text-slate-600">
+                      End time
+                    </Label>
+                    <Input
+                      id="end-time"
+                      type="time"
+                      value={endTime}
+                      onChange={(event) => setEndTime(event.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="vehicle-plate" className="text-xs font-medium text-slate-600">
+                    <Car className="h-3.5 w-3.5 text-slate-400" />
+                    Vehicle number plate
+                  </Label>
+                  <Input
+                    id="vehicle-plate"
+                    type="text"
+                    value={vehiclePlate}
+                    onChange={(event) =>
+                      setVehiclePlate(event.target.value.toUpperCase())
+                    }
+                    placeholder="e.g. KA09AB1234"
+                    maxLength={15}
+                    className="font-mono uppercase"
+                  />
+                  <p className="text-[11px] text-slate-400">
+                    Used for automated camera verification at gate check-in.
+                  </p>
+                </div>
+
+                <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-4 text-xs">
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span>Hourly rate</span>
+                    <span className="font-mono font-medium tabular-nums text-slate-900">
+                      {formatCurrency(parking.hourly_rate)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span>Duration</span>
+                    <span className="font-mono font-medium tabular-nums text-slate-900">
+                      {durationHours > 0 ? `${durationHours.toFixed(1)} hrs` : "—"}
+                    </span>
+                  </div>
+                  <Separator />
+                  <div className="flex items-center justify-between pt-0.5 text-sm font-semibold text-slate-900">
+                    <span>Estimated total</span>
+                    <span className="font-mono text-base tabular-nums">
+                      {formatCurrency(estimatedTotal)}
+                    </span>
+                  </div>
+                </div>
+
+                {error && (
+                  <div
+                    role="alert"
+                    aria-live="assertive"
+                    className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
+                  >
+                    {error}
+                  </div>
+                )}
+
+                <Button
+                  size="lg"
+                  disabled={booking || !parking.is_open}
+                  onClick={handleBooking}
+                  aria-busy={booking}
+                  className="w-full"
+                >
+                  {booking ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Creating reservation...
+                    </>
+                  ) : !parking.is_open ? (
+                    "Currently unavailable"
+                  ) : (
+                    "Reserve & continue to payment"
+                  )}
+                </Button>
+
+                <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                  Review summary before Stripe checkout
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         </div>
       </main>
+
       <AppFooter />
+    </div>
+  )
+}
+
+function SpecCell({ icon, label, value }) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+      <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+        {icon}
+        {label}
+      </div>
+      <p className="mt-1 text-sm font-semibold text-slate-900 tabular-nums">{value}</p>
     </div>
   )
 }
 
 function ExpandableInfo({ title, children }) {
   return (
-    <details className="group">
-      <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 px-5 py-3 font-bold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 [&::-webkit-details-marker]:hidden">
+    <details className="group py-3 first:pt-1 last:pb-1">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-medium text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 rounded [&::-webkit-details-marker]:hidden">
         {title}
-        <ChevronDown
-          className="h-5 w-5 shrink-0 text-slate-500 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
-          aria-hidden="true"
-        />
+        <ChevronDown className="h-4 w-4 shrink-0 text-slate-400 transition-transform duration-150 group-open:rotate-180" />
       </summary>
-
-      <div className="px-5 pb-5 text-sm leading-6 text-slate-600">
-        {children}
-      </div>
+      <p className="mt-2 text-xs leading-5 text-slate-600">{children}</p>
     </details>
-  )
-}
-
-function ReviewStars({ rating }) {
-  return (
-    <div
-      className="flex shrink-0 gap-0.5"
-      role="img"
-      aria-label={`${rating} out of 5 stars`}
-    >
-      {[1, 2, 3, 4, 5].map((star) => (
-        <Star
-          key={star}
-          aria-hidden="true"
-          className={`h-4 w-4 ${
-            star <= rating
-              ? "fill-amber-400 text-amber-600"
-              : "text-slate-300"
-          }`}
-        />
-      ))}
-    </div>
-  )
-}
-
-function Info({
-  icon,
-  title,
-  text,
-}) {
-  return (
-    <div className="flex items-center gap-3 rounded-xl border bg-stone-50 p-4">
-
-      <div className="text-emerald-500">
-        {icon}
-      </div>
-
-      <div>
-        <p className="font-semibold">
-          {title}
-        </p>
-
-        <p className="text-xs text-slate-500">
-          {text}
-        </p>
-      </div>
-    </div>
   )
 }

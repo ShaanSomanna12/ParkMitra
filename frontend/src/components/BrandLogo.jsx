@@ -4,7 +4,7 @@ export default function BrandLogo({
   theme = "light",
   ...props
 }) {
-  let src = "/parkmitra-logo.png"
+  let src
 
   if (variant === "icon") {
     src = "/parkmitra-icon.png"

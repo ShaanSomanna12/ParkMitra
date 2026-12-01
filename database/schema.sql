@@ -187,10 +187,17 @@ create table if not exists public.bookings (
                 'pending',
                 'confirmed',
                 'checked_in',
+                'checked_out',
                 'completed',
                 'cancelled'
             )
         ),
+
+    qr_nonce uuid default gen_random_uuid(),
+    expected_plate text,
+    detected_plate text,
+    plate_similarity numeric(5,2),
+    is_plate_verified boolean not null default false,
 
     checked_in_at timestamptz,
 
@@ -213,6 +220,48 @@ create index if not exists bookings_parking_date_idx
 
 create index if not exists bookings_status_idx
     on public.bookings(status);
+
+create index if not exists bookings_qr_nonce_idx
+    on public.bookings(qr_nonce);
+
+
+create table if not exists public.booking_verification_logs (
+    id bigint generated always as identity primary key,
+
+    booking_id uuid not null
+        references public.bookings(id)
+        on delete cascade,
+
+    owner_id uuid
+        references public.accounts(id)
+        on delete set null,
+
+    event_type text not null
+        check (
+            event_type in (
+                'qr_verified',
+                'qr_duplicate_blocked',
+                'plate_verified',
+                'plate_mismatch',
+                'plate_unreadable',
+                'plate_manual_confirmed',
+                'checked_out'
+            )
+        ),
+
+    detected_plate text,
+    expected_plate text,
+    similarity numeric(5,2),
+    notes text,
+
+    created_at timestamptz not null default now()
+);
+
+create index if not exists booking_verification_logs_booking_idx
+    on public.booking_verification_logs(booking_id, created_at desc);
+
+create index if not exists booking_verification_logs_owner_idx
+    on public.booking_verification_logs(owner_id, created_at desc);
 
 
 -- ============================================================

@@ -120,19 +120,19 @@ Booking confirmed
 
 ### Check-In and Check-Out
 
-Users receive a simple interface with large actions:
+After a successful Stripe payment, ParkMitra issues a signed, expiring QR gate pass for the confirmed booking. A parking owner scans the pass from the owner dashboard; the backend verifies the signature, booking, owner, time window, and single-use check-in state. The owner can then capture the vehicle plate for OCR comparison with the driver's registered plate. Uncertain OCR results are sent for manual review.
 
-```text
-[ CHECK IN ]
-```
+The owner console supports a live phone or laptop camera and photo capture fallback. To use live video, open the owner console on the camera device using a secure context (HTTPS, or localhost). Mobile browsers block camera streaming from an ordinary HTTP LAN address; a connected phone webcam app or the photo capture fallback can be used for a local HTTP demo.
 
-and later:
+For deployments, configure `QR_JWT_SECRET` in `backend/.env` with a long random value. If omitted, the backend derives a signing key from a server-side secret (`SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY`, or `DATABASE_URL`); it never falls back to the public Supabase anon key or a hard-coded development key.
+
+Drivers can later check out through the existing booking flow:
 
 ```text
 [ CHECK OUT ]
 ```
 
-This provides a fast experience when arriving at or leaving a parking space.
+The owner's gate console can also complete check-out for an active session.
 
 ### Stripe Payments
 
@@ -452,7 +452,7 @@ STRIPE_WEBHOOK_SECRET=your_stripe_webhook_secret
 
 `DATABASE_URL` is required for data-backed features. Stripe values are optional unless you use payments. Use test-mode Stripe keys during local development.
 
-Initialize a new database by running [`database/schema.sql`](database/schema.sql) in the Supabase SQL editor or against your PostgreSQL database. To load the current demonstration listings, run [`database/seed.sql`](database/seed.sql) afterward.
+Initialize a new database by running [`database/schema.sql`](database/schema.sql) in the Supabase SQL editor or against your PostgreSQL database. For an existing database, apply [`database/migrations/20261201_qr_and_plate_verification.sql`](database/migrations/20261201_qr_and_plate_verification.sql). To load the current demonstration listings, run [`database/seed.sql`](database/seed.sql) afterward.
 
 #### 2. Start the backend
 

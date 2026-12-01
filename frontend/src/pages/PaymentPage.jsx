@@ -1,316 +1,283 @@
-import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useEffect, useState } from "react"
+import { useNavigate, useParams } from "react-router-dom"
 import {
   ArrowLeft,
   CalendarDays,
   Clock3,
   CreditCard,
   Loader2,
+  Lock,
   MapPin,
   ShieldCheck,
-} from "lucide-react";
+} from "lucide-react"
 
-import { Button } from "@/components/ui/button";
-import AppHeader from "@/components/AppHeader";
-import AppFooter from "@/components/AppFooter";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
-
-const API_URL =
-  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+import AppHeader from "@/components/AppHeader"
+import AppFooter from "@/components/AppFooter"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Separator } from "@/components/ui/separator"
+import { apiFetch, getAccessToken } from "@/lib/api"
+import { formatCurrency, formatDate, formatTime } from "@/lib/format"
 
 export default function PaymentPage() {
-  const { bookingId } = useParams();
-  const navigate = useNavigate();
+  const { bookingId } = useParams()
+  const navigate = useNavigate()
 
-  const [booking, setBooking] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [paying, setPaying] = useState(false);
-  const [error, setError] = useState("");
+  const [booking, setBooking] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [paying, setPaying] = useState(false)
+  const [error, setError] = useState("")
 
   useEffect(() => {
     async function loadBooking() {
+      const token = getAccessToken()
+      if (!token) {
+        navigate("/")
+        return
+      }
+
       try {
-        const token = localStorage.getItem("access_token");
-
-        if (!token) {
-          navigate("/login");
-          return;
-        }
-
-        const response = await fetch(
-          `${API_URL}/bookings/${bookingId}`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          }
-        );
-
-        if (!response.ok) {
-          const data = await response.json();
-          throw new Error(data.detail || "Could not load booking");
-        }
-
-        const data = await response.json();
-        setBooking(data);
+        const data = await apiFetch(`/bookings/${bookingId}`)
+        setBooking(data)
       } catch (err) {
-        setError(err.message);
+        if (err?.status === 401) {
+          navigate("/")
+          return
+        }
+        setError(err instanceof Error ? err.message : "Could not load booking.")
       } finally {
-        setLoading(false);
+        setLoading(false)
       }
     }
 
-    loadBooking();
-  }, [bookingId, navigate]);
+    loadBooking()
+  }, [bookingId, navigate])
 
   async function handlePayment() {
+    const token = getAccessToken()
+    if (!token) {
+      navigate("/")
+      return
+    }
+
     try {
-      setPaying(true);
-      setError("");
+      setPaying(true)
+      setError("")
 
-      const token = localStorage.getItem("access_token");
-
-      if (!token) {
-        navigate("/login");
-        return;
-      }
-
-      const response = await fetch(
-        `${API_URL}/payments/create-checkout`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            booking_id: bookingId,
-          }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.detail || "Could not start payment"
-        );
-      }
+      const data = await apiFetch("/payments/create-checkout", {
+        method: "POST",
+        body: JSON.stringify({ booking_id: bookingId }),
+      })
 
       if (!data.checkout_url) {
-        throw new Error(
-          "Stripe checkout URL was not returned"
-        );
+        throw new Error("Stripe checkout URL was not returned.")
       }
 
-      window.location.href = data.checkout_url;
+      window.location.href = data.checkout_url
     } catch (err) {
-      setError(err.message);
-      setPaying(false);
+      setError(err instanceof Error ? err.message : "Could not start payment.")
+      setPaying(false)
     }
   }
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50">
+      <div className="flex min-h-screen flex-col bg-slate-50">
         <AppHeader />
-        <div id="main-content" role="status" aria-live="polite" className="flex min-h-[65vh] items-center justify-center">
-          <Loader2 className="h-7 w-7 animate-spin text-emerald-500" />
+        <div
+          id="main-content"
+          role="status"
+          aria-live="polite"
+          className="flex flex-1 items-center justify-center"
+        >
+          <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
           <span className="sr-only">Loading booking details</span>
         </div>
       </div>
-    );
+    )
   }
 
   if (!booking) {
     return (
-      <div className="min-h-screen bg-slate-50">
+      <div className="flex min-h-screen flex-col bg-slate-50">
         <AppHeader />
-        <div id="main-content" className="flex min-h-[65vh] items-center justify-center px-4">
+        <div className="flex flex-1 items-center justify-center px-4">
           <Card className="w-full max-w-md">
-            <CardContent className="pt-6">
-              <p role="alert" className="text-center text-sm text-red-700">
+            <CardContent className="space-y-4 pt-6 text-center">
+              <p role="alert" className="text-sm font-medium text-red-700">
                 {error || "Booking could not be found."}
               </p>
+              <Button variant="outline" onClick={() => navigate("/dashboard")}>
+                Go to My Bookings
+              </Button>
             </CardContent>
           </Card>
         </div>
       </div>
-    );
+    )
   }
 
-  const parking = booking.parking_space;
-
-  const startTime = booking.start_time?.slice(0, 5);
-  const endTime = booking.end_time?.slice(0, 5);
+  const parking = booking.parking_space || {}
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="flex min-h-screen flex-col bg-slate-50">
       <AppHeader />
-      <main id="main-content" className="mx-auto w-full max-w-lg px-4 py-6">
-        {/* Header */}
-        <div className="mb-6 flex items-center gap-3">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => navigate(-1)}
-            className="rounded-full"
-            aria-label="Go back"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
 
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">
-              Confirm your booking
-            </h1>
-            <p className="text-sm text-slate-500">
-              Review your parking details before paying
-            </p>
+      <main id="main-content" className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6">
+        <div className="mb-6 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Button
+              variant="outline"
+              size="icon-sm"
+              onClick={() => navigate(-1)}
+              aria-label="Go back"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
+                Checkout Summary
+              </p>
+              <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+                Review &amp; pay for your reservation
+              </h1>
+            </div>
           </div>
+
+          <span className="hidden rounded-md border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs text-slate-500 sm:inline-block">
+            ID: {String(booking.id).slice(0, 8).toUpperCase()}
+          </span>
         </div>
 
-        {/* Parking card */}
-        <Card className="mb-4 overflow-hidden">
-          <CardHeader className="pb-3">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <CardTitle className="text-lg text-slate-900">
-                  {parking.parking_name}
-                </CardTitle>
-
-                <div className="mt-2 flex items-start gap-2 text-sm text-slate-500">
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{parking.address}</span>
+        <div className="grid gap-6 md:grid-cols-[1.2fr_0.9fr]">
+          {/* Left: Reservation Details */}
+          <div className="space-y-4">
+            <Card>
+              <CardHeader className="border-b border-slate-100 pb-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                      {booking.parking_id}
+                    </span>
+                    <CardTitle className="mt-2 text-lg">
+                      {parking.parking_name}
+                    </CardTitle>
+                    <p className="mt-1 flex items-start gap-1.5 text-xs text-slate-500">
+                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      {parking.address}
+                    </p>
+                  </div>
+                  <Badge variant="outline" className="font-mono tabular-nums">
+                    {formatCurrency(parking.hourly_rate)}/hr
+                  </Badge>
                 </div>
-              </div>
+              </CardHeader>
 
-              <div className="rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-700">
-                ₹{parking.hourly_rate}/hr
-              </div>
-            </div>
-          </CardHeader>
-
-          <CardContent>
-            <Separator className="mb-4" />
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex gap-2">
-                <CalendarDays className="h-5 w-5 text-emerald-500" />
-
-                <div>
-                  <p className="text-xs text-slate-500">
+              <CardContent className="grid grid-cols-2 gap-4 pt-5">
+                <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-3.5">
+                  <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                    <CalendarDays className="h-3.5 w-3.5 text-emerald-600" />
                     Date
-                  </p>
-                  <p className="text-sm font-medium text-slate-900">
-                    {booking.booking_date}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex gap-2">
-                <Clock3 className="h-5 w-5 text-emerald-500" />
-
-                <div>
-                  <p className="text-xs text-slate-500">
-                    Time
-                  </p>
-                  <p className="text-sm font-medium text-slate-900">
-                    {startTime} - {endTime}
+                  </div>
+                  <p className="mt-1 text-sm font-semibold text-slate-900">
+                    {formatDate(booking.booking_date)}
                   </p>
                 </div>
+
+                <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-3.5">
+                  <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                    <Clock3 className="h-3.5 w-3.5 text-emerald-600" />
+                    Window
+                  </div>
+                  <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-slate-900">
+                    {formatTime(booking.start_time)} – {formatTime(booking.end_time)}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+
+            <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4">
+              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+              <div>
+                <p className="text-sm font-semibold text-slate-900">
+                  Stripe-secured hosted checkout
+                </p>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  You will be redirected to Stripe to complete payment safely. ParkMitra never stores your card number or CVV.
+                </p>
               </div>
             </div>
-          </CardContent>
-        </Card>
+          </div>
 
-        {/* Price */}
-        <Card className="mb-4">
-          <CardHeader>
-            <CardTitle className="text-base">
-              Price details
-            </CardTitle>
-          </CardHeader>
-
-          <CardContent className="space-y-4">
-            <div className="flex justify-between text-sm">
-              <span className="text-slate-500">
-                Parking
-              </span>
-
-              <span className="font-medium text-slate-900">
-                ₹{Number(booking.total_price).toFixed(2)}
-              </span>
-            </div>
-
-            <Separator />
-
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-slate-900">
-                Total
-              </span>
-
-              <span className="text-xl font-bold text-slate-900">
-                ₹{Number(booking.total_price).toFixed(2)}
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Stripe information */}
-        <div className="mb-5 flex gap-3 rounded-xl border bg-stone-50 p-4">
-          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" />
-
+          {/* Right: Order Breakdown & Pay CTA */}
           <div>
-            <p className="text-sm font-semibold text-slate-900">
-              Secure payment
-            </p>
+            <Card>
+              <CardHeader className="border-b border-slate-100 pb-4">
+                <CardTitle className="text-base">Price breakdown</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4 pt-5">
+                <div className="space-y-2.5 text-sm">
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span>Reserved parking fee</span>
+                    <span className="font-mono font-medium tabular-nums text-slate-900">
+                      {formatCurrency(booking.total_price)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span>Platform &amp; gate pass fee</span>
+                    <span className="font-mono font-medium text-emerald-700">Free</span>
+                  </div>
+                  <Separator />
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="font-semibold text-slate-900">Total due</span>
+                    <span className="font-mono text-xl font-bold tabular-nums text-slate-900">
+                      {formatCurrency(booking.total_price)}
+                    </span>
+                  </div>
+                </div>
 
-            <p className="mt-1 text-xs leading-5 text-slate-500">
-              You will be redirected to Stripe to complete
-              your payment securely. ParkMitra does not store
-              your card details.
-            </p>
+                {error && (
+                  <div
+                    role="alert"
+                    aria-live="assertive"
+                    className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
+                  >
+                    {error}
+                  </div>
+                )}
+
+                <Button
+                  onClick={handlePayment}
+                  disabled={paying}
+                  aria-busy={paying}
+                  size="lg"
+                  className="w-full"
+                >
+                  {paying ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Redirecting to Stripe...
+                    </>
+                  ) : (
+                    <>
+                      <CreditCard className="h-4 w-4" />
+                      Pay {formatCurrency(booking.total_price)} with Stripe
+                    </>
+                  )}
+                </Button>
+
+                <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
+                  <Lock className="h-3 w-3" />
+                  Encrypted 256-bit TLS checkout session
+                </div>
+              </CardContent>
+            </Card>
           </div>
         </div>
-
-        {error && (
-          <div role="alert" aria-live="assertive" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
-            {error}
-          </div>
-        )}
-
-        {/* Payment button */}
-        <Button
-          onClick={handlePayment}
-          disabled={paying}
-          aria-busy={paying}
-          className="h-12 w-full bg-emerald-700 text-base font-semibold text-white hover:bg-emerald-800"
-        >
-          {paying ? (
-            <>
-              <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-              Redirecting...
-            </>
-          ) : (
-            <>
-              <CreditCard className="mr-2 h-5 w-5" />
-              Continue to payment
-            </>
-          )}
-        </Button>
-
-        <p className="mt-4 text-center text-sm text-slate-500">
-          Booking ID: {booking.id}
-        </p>
       </main>
+
       <AppFooter />
     </div>
-  );
+  )
 }

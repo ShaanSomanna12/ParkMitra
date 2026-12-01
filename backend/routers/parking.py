@@ -20,6 +20,7 @@ from app.config import (
     normalize_city,
 )
 from app.dependencies import (
+    CurrentUserDep,
     OwnerDep,
     UserClientDep,
 )
@@ -74,6 +75,7 @@ def _get_space(
     response_model=list[ParkingSearchResult],
 )
 def search(
+    _current_user: CurrentUserDep,
     location: ParkingLocation,
     booking_date: date,
     start_time: time,
@@ -109,6 +111,7 @@ def search(
     response_class=HTMLResponse,
 )
 def parking_map(
+    _current_user: CurrentUserDep,
     location: ParkingLocation,
     booking_date: date,
     start_time: time,
@@ -381,6 +384,7 @@ def parking_map(
     response_model=list[ParkingResponse],
 )
 def list_parking(
+    _current_user: CurrentUserDep,
     owner_id: UUID | None = None,
     active_only: bool = True,
     limit: Annotated[
@@ -404,6 +408,7 @@ def list_parking(
 )
 def get_parking(
     parking_id: str,
+    _current_user: CurrentUserDep,
 ) -> dict:
 
     with get_connection() as conn:

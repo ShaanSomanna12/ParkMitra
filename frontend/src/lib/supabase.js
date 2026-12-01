@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js"
+import { API_URL } from "@/lib/api"
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
   ?.trim()
@@ -22,9 +23,7 @@ export function requireSupabase() {
 }
 
 export async function fetchCurrentProfile(accessToken) {
-  const apiUrl =
-    import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
-  const response = await fetch(`${apiUrl}/auth/me`, {
+  const response = await fetch(`${API_URL}/auth/me`, {
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },

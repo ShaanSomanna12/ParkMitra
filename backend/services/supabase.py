@@ -28,5 +28,13 @@ def get_db_pool() -> ConnectionPool:
     )
 
 
+def close_db_pool() -> None:
+    if get_db_pool.cache_info().currsize > 0:
+        try:
+            get_db_pool().close()
+        finally:
+            get_db_pool.cache_clear()
+
+
 def get_connection():
     return get_db_pool().connection()

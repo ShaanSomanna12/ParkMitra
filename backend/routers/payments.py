@@ -367,7 +367,17 @@ def verify_checkout_session(
         cur.execute(
             """
             update public.bookings
-            set status = 'confirmed'
+            set
+                status = 'confirmed',
+                qr_nonce = coalesce(qr_nonce, gen_random_uuid()),
+                expected_plate = coalesce(
+                    expected_plate,
+                    (
+                        select up.license_plate
+                        from public.user_profiles up
+                        where up.account_id = public.bookings.user_id
+                    )
+                )
             where
                 id = %s
                 and user_id = %s
@@ -506,7 +516,17 @@ async def stripe_webhook(
                 cur.execute(
                     """
                     update public.bookings
-                    set status = 'confirmed'
+                    set
+                        status = 'confirmed',
+                        qr_nonce = coalesce(qr_nonce, gen_random_uuid()),
+                        expected_plate = coalesce(
+                            expected_plate,
+                            (
+                                select up.license_plate
+                                from public.user_profiles up
+                                where up.account_id = public.bookings.user_id
+                            )
+                        )
                     where
                         id = %s
                         and status = 'pending'

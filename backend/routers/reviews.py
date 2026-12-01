@@ -60,6 +60,7 @@ def _get_review(
 )
 def list_reviews(
     parking_id: str,
+    _current_user: CurrentUserDep,
 ) -> list[dict]:
 
     with get_connection() as conn:
@@ -148,7 +149,7 @@ def create_review(
 
     if (
         booking["parking_id"] != parking_id
-        or booking["status"] != "completed"
+        or booking["status"] not in ("completed", "checked_out")
     ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

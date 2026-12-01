@@ -10,3 +10,8 @@ python-dotenv
 psycopg[binary]
 psycopg-pool
 folium
+qrcode[pil]
+PyJWT
+opencv-python-headless
+easyocr
+python-multipart

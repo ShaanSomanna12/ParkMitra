@@ -2,120 +2,142 @@ import { useNavigate } from "react-router-dom"
 import {
   BadgeCheck,
   Camera,
+  Heart,
+  Lightbulb,
   MapPin,
   Star,
+  Warehouse,
 } from "lucide-react"
-
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { formatCurrency } from "@/lib/format"
+import { cn } from "@/lib/utils"
 
-export default function ParkingCard({ parking, imageSrc, imageIndex = 0 }) {
+export default function ParkingCard({
+  parking,
+  imageSrc,
+  imageIndex = 0,
+  isFavourite = false,
+  onToggleFavourite,
+}) {
   const navigate = useNavigate()
   const parkingImage = parking.image_url || imageSrc
 
   return (
-    <Card className="overflow-hidden border-slate-200 shadow-sm transition hover:shadow-md">
-
-      <div className="relative">
+    <Card className="group overflow-hidden border-[#e6e1d8] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#047857]/40 hover:shadow-[0_10px_24px_rgba(15,23,42,0.08)]">
+      <div className="relative overflow-hidden border-b border-[#e6e1d8] bg-[#f4f1ea]">
         <img
           src={parkingImage}
-          alt={`${parking.parking_name} parking space`}
-          className="h-40 w-full object-cover"
+          alt={`${parking.parking_name} residential parking space`}
+          className="h-44 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           loading="lazy"
           decoding="async"
         />
 
-        <Badge className="absolute right-3 top-3 gap-1 border border-emerald-200 bg-stone-50/95 text-emerald-800 shadow-sm hover:bg-stone-50">
-          <BadgeCheck className="h-4 w-4" />
-          Verified
-        </Badge>
-      </div>
-
-      <CardContent className="space-y-4 p-5">
-
-        {/* Top information */}
-        <div className="flex items-start justify-between gap-3">
-
-          <div>
-            {parking.label && (
-              <Badge className="mb-2 bg-emerald-100 text-emerald-700 hover:bg-emerald-100">
-                {parking.label}
-              </Badge>
-            )}
-
-            <h3 className="font-bold text-slate-900">
-              {parking.parking_name}
-            </h3>
-
-            <p className="mt-1 text-xs font-medium text-slate-500">
-              {parking.parking_id}
-            </p>
-          </div>
-
-          <span className="whitespace-nowrap text-lg font-extrabold text-slate-900">
-            ₹
-            {Number(
-              parking.hourly_rate
-            ).toFixed(2)}
-
-            <span className="text-xs font-normal text-slate-500">
-              /hr
-            </span>
-          </span>
-        </div>
-
-        {/* Parking information */}
-        <div className="space-y-2 text-sm text-slate-600">
-
-          {/* Address */}
-          <div className="flex items-start gap-2">
-            <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
-
-            <span>
-              {parking.address}
-            </span>
-          </div>
-
-          {/* Rating */}
-          <div className="flex items-center gap-2">
-            <Star className="h-4 w-4 fill-current text-amber-500" />
-
-            <span>
-              {parking.score}/5
-              {" "}
-              ({parking.review_count} reviews)
-            </span>
-          </div>
-
-          {/* CCTV */}
-          {parking.has_cctv && (
-            <div className="flex items-center gap-2">
-              <Camera className="h-4 w-4" />
-
-              CCTV available
-            </div>
+        <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
+          {parking.label ? (
+            <Badge variant="solid" className="shadow-sm">
+              {parking.label}
+            </Badge>
+          ) : (
+            <span />
           )}
 
+          <div className="flex items-center gap-1.5">
+            {onToggleFavourite && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onToggleFavourite(parking.parking_id)
+                }}
+                aria-label={isFavourite ? "Remove from saved spaces" : "Save space"}
+                aria-pressed={isFavourite}
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-white/60 bg-white/90 text-slate-700 shadow-sm backdrop-blur-sm transition-colors hover:bg-white"
+              >
+                <Heart
+                  className={cn(
+                    "h-3.5 w-3.5",
+                    isFavourite ? "fill-red-500 text-red-500" : "text-slate-600"
+                  )}
+                />
+              </button>
+            )}
+            <Badge className="border-white/70 bg-white/95 text-emerald-800 shadow-sm backdrop-blur-sm">
+              <BadgeCheck className="h-3 w-3 text-emerald-600" />
+              Verified
+            </Badge>
+          </div>
+        </div>
+      </div>
+
+      <CardContent className="flex flex-1 flex-col justify-between space-y-4 pt-4">
+        <div className="space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                  {parking.parking_id}
+                </span>
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 tabular-nums">
+                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                  {Number(parking.score ?? 0).toFixed(1)}
+                  <span className="text-slate-400">({parking.review_count ?? 0})</span>
+                </span>
+              </div>
+
+              <h3 className="mt-1.5 truncate font-heading text-base font-semibold tracking-tight text-slate-900 group-hover:text-[#047857]">
+                {parking.parking_name}
+              </h3>
+            </div>
+
+            <div className="shrink-0 text-right">
+              <span className="font-mono text-base font-bold tabular-nums text-slate-900">
+                {formatCurrency(parking.hourly_rate)}
+              </span>
+              <span className="block text-[11px] text-slate-500">per hour</span>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-1.5 text-xs text-slate-500">
+            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <span className="line-clamp-2 leading-5">{parking.address}</span>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {parking.has_cctv && (
+              <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                <Camera className="h-3 w-3 text-slate-500" />
+                CCTV
+              </span>
+            )}
+            {parking.is_covered && (
+              <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                <Warehouse className="h-3 w-3 text-slate-500" />
+                Covered
+              </span>
+            )}
+            {parking.has_lighting && (
+              <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                <Lightbulb className="h-3 w-3 text-slate-500" />
+                Well-lit
+              </span>
+            )}
+          </div>
         </div>
 
-        {/* Details */}
         <Button
-          className="w-full bg-emerald-700 hover:bg-emerald-800"
+          className="w-full"
           onClick={() =>
-            navigate(
-              `/parking/${parking.parking_id}?image=${imageIndex}`,
-              { state: { parkingImage } }
-            )
+            navigate(`/parking/${parking.parking_id}?image=${imageIndex}`, {
+              state: { parkingImage },
+            })
           }
         >
-          View Space
+          View space
         </Button>
-
       </CardContent>
     </Card>
   )

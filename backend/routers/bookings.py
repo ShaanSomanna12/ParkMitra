@@ -6,7 +6,8 @@ from fastapi import APIRouter, HTTPException, status
 from psycopg.rows import dict_row
 
 from app.dependencies import CurrentUserDep, UserClientDep
-from models.booking import BookingCreate, BookingResponse
+from models.booking import BookingCreate, BookingPlateUpdate, BookingResponse
+from services.plate_ocr import normalize_plate
 
 
 router = APIRouter(
@@ -39,6 +40,11 @@ def _get_booking(
                 b.end_time,
                 b.total_price,
                 b.status,
+                b.qr_nonce,
+                coalesce(b.expected_plate, up.license_plate) as expected_plate,
+                b.detected_plate,
+                b.plate_similarity,
+                b.is_plate_verified,
                 b.checked_in_at,
                 b.checked_out_at,
                 b.created_at,
@@ -49,12 +55,24 @@ def _get_booking(
                 g.address,
                 g.hourly_rate,
                 g.latitude,
-                g.longitude
+                g.longitude,
+
+                u.first_name as driver_first_name,
+                u.last_name as driver_last_name,
+                u.email as driver_email,
+                up.license_plate as driver_license_plate,
+                up.car_model as driver_car_model
 
             from public.bookings b
 
             join public.garages g
                 on g.parking_id = b.parking_id
+
+            join public.accounts u
+                on u.id = b.user_id
+
+            left join public.user_profiles up
+                on up.account_id = b.user_id
 
             where b.id = %s
             """,
@@ -69,6 +87,9 @@ def _get_booking(
             detail="Booking not found",
         )
 
+    if row.get("plate_similarity") is not None:
+        row["plate_similarity"] = float(row["plate_similarity"])
+
     row["parking_space"] = {
         "parking_id": row["parking_id"],
         "owner_id": row.pop("owner_id"),
@@ -78,6 +99,16 @@ def _get_booking(
         "hourly_rate": row.pop("hourly_rate"),
         "latitude": row.pop("latitude"),
         "longitude": row.pop("longitude"),
+    }
+
+    driver_first = row.pop("driver_first_name")
+    driver_last = row.pop("driver_last_name")
+    row["driver"] = {
+        "id": str(row["user_id"]),
+        "full_name": f"{driver_first} {driver_last}",
+        "email": row.pop("driver_email"),
+        "license_plate": row.pop("driver_license_plate"),
+        "car_model": row.pop("driver_car_model"),
     }
 
     return row
@@ -251,6 +282,20 @@ def create_booking(
             rounding=ROUND_HALF_UP,
         )
 
+        expected_plate = normalize_plate(payload.expected_plate)
+        if not expected_plate:
+            cur.execute(
+                """
+                select license_plate
+                from public.user_profiles
+                where account_id = %s
+                """,
+                (current_user.id,),
+            )
+            profile_row = cur.fetchone()
+            if profile_row:
+                expected_plate = normalize_plate(profile_row["license_plate"])
+
         cur.execute(
             """
             insert into public.bookings (
@@ -260,7 +305,9 @@ def create_booking(
                 start_time,
                 end_time,
                 total_price,
-                status
+                status,
+                qr_nonce,
+                expected_plate
             )
             values (
                 %s,
@@ -269,7 +316,9 @@ def create_booking(
                 %s,
                 %s,
                 %s,
-                'pending'
+                'pending',
+                gen_random_uuid(),
+                %s
             )
             returning id
             """,
@@ -280,6 +329,7 @@ def create_booking(
                 payload.start_time,
                 payload.end_time,
                 total_price,
+                expected_plate,
             ),
         )
 
@@ -289,6 +339,62 @@ def create_booking(
         client,
         booking_id,
     )
+
+
+@router.patch(
+    "/{booking_id}/plate",
+    response_model=BookingResponse,
+)
+def update_booking_plate(
+    booking_id: UUID,
+    payload: BookingPlateUpdate,
+    current_user: CurrentUserDep,
+    client: UserClientDep,
+) -> dict:
+    booking = _get_booking(client, booking_id)
+    if booking["user_id"] != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the driver can update the vehicle plate for this booking",
+        )
+    if booking["status"] not in ("pending", "confirmed"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Vehicle plate can only be updated before check-in",
+        )
+
+    normalized = normalize_plate(payload.expected_plate)
+    if not normalized or len(normalized) < 4:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Please enter a valid vehicle registration plate",
+        )
+
+    with client.cursor() as cur:
+        cur.execute(
+            """
+            update public.bookings
+            set expected_plate = %s
+            where id = %s and user_id = %s
+            """,
+            (normalized, booking_id, current_user.id),
+        )
+        car_model = (payload.car_model or "").strip() or "Passenger Car"
+        cur.execute(
+            """
+            insert into public.user_profiles (account_id, license_plate, car_model)
+            values (%s, %s, %s)
+            on conflict (account_id) do update
+                set license_plate = excluded.license_plate,
+                    car_model = case
+                        when %s is not null and length(trim(%s)) > 0 then excluded.car_model
+                        else public.user_profiles.car_model
+                    end
+            """,
+            (current_user.id, normalized, car_model, payload.car_model, payload.car_model),
+        )
+
+    return _get_booking(client, booking_id)
 
 
 @router.get(

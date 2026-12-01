@@ -1,10 +1,11 @@
 import { useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { useLocation, useNavigate } from "react-router-dom"
 import {
+  Building2,
   Car,
+  CheckCircle2,
   Eye,
   EyeOff,
-  Home,
   Loader2,
   Lock,
   Mail,
@@ -16,19 +17,27 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
-  Card,
-  CardContent,
-} from "@/components/ui/card"
+  consumePendingRedirect,
+  resolvePostLoginRoute,
+} from "@/lib/authRedirect"
 import {
   fetchCurrentProfile,
   requireSupabase,
   saveCurrentProfile,
 } from "@/lib/supabase"
+import { cn } from "@/lib/utils"
 
 export default function Register() {
   const navigate = useNavigate()
+  const location = useLocation()
 
-  const [role, setRole] = useState("driver")
+  const [role, setRole] = useState(() => {
+    const queryRole = new URLSearchParams(window.location.search).get("role")
+    if (queryRole === "owner" || location.state?.role === "owner") {
+      return "owner"
+    }
+    return "driver"
+  })
   const [fullName, setFullName] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
@@ -72,18 +81,20 @@ export default function Register() {
       if (!data.session?.access_token) {
         setSuccess(
           role === "owner"
-            ? "Account created. Check your email to confirm it. Owner access must be approved before you can use the owner dashboard."
+            ? "Account created. Check your email to confirm it before opening the Host Console."
             : "Account created. Check your email to confirm it, then sign in."
         )
         return
       }
 
-      const profile = await fetchCurrentProfile(
-        data.session.access_token
-      )
-
+      const profile = await fetchCurrentProfile(data.session.access_token)
       saveCurrentProfile(data.session.access_token, profile)
-      navigate(role === "owner" || profile.role === "owner" ? "/owner" : "/home")
+      const destination = resolvePostLoginRoute({
+        requestedMode: role === "owner" ? "owner" : "user",
+        profileRole: profile.role,
+        candidateRedirect: consumePendingRedirect(),
+      })
+      navigate(destination)
     } catch (err) {
       console.error("Registration error:", err)
       if (auth) {
@@ -97,9 +108,7 @@ export default function Register() {
       }
 
       setError(
-        err instanceof Error
-          ? err.message
-          : "Could not create account."
+        err instanceof Error ? err.message : "Could not create account."
       )
     } finally {
       setLoading(false)
@@ -107,182 +116,170 @@ export default function Register() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-100 md:flex md:items-center md:justify-center md:p-8">
-      <div className="w-full bg-stone-50 md:grid md:max-w-5xl md:grid-cols-2 md:overflow-hidden md:rounded-3xl md:border md:shadow-xl">
-        <section className="flex flex-col items-center justify-center bg-slate-900 px-6 py-12 text-center md:min-h-[720px]">
-          <BrandLogo theme="dark" className="h-auto w-full max-w-[260px] rounded-xl object-contain drop-shadow" />
+    <main className="subtle-grid-bg min-h-screen bg-[#faf8f5] md:flex md:items-center md:justify-center md:p-6 lg:p-10">
+      <div aria-hidden="true" className="karnataka-ribbon fixed inset-x-0 top-0 z-50" />
+      <div className="min-h-screen w-full overflow-hidden border-[#e6e1d8] bg-white md:grid md:min-h-0 md:max-w-5xl md:grid-cols-[0.95fr_1.05fr] md:rounded-2xl md:border md:shadow-[0_12px_40px_rgba(15,23,42,0.08)]">
+        <section className="relative flex flex-col justify-between bg-slate-950 p-8 text-left md:min-h-[660px] md:p-10">
+          <div className="flex items-center justify-between">
+            <BrandLogo theme="dark" className="h-9 w-auto object-contain" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-200">
+              Free setup
+            </span>
+          </div>
 
-          <h1 className="mt-6 text-3xl font-extrabold text-white">
-            Join ParkMitra
-          </h1>
+          <div className="mt-10 space-y-5">
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight text-white">
+                Start parking or hosting in minutes.
+              </h1>
+              <p className="mt-2 text-sm leading-6 text-slate-300">
+                One ParkMitra account unlocks verified spaces across Karnataka and a full host management console.
+              </p>
+            </div>
 
-          <p className="mt-2 max-w-sm text-sm text-slate-300">
-            Find affordable parking or earn money from your unused space.
-          </p>
+            <ul className="hidden space-y-2.5 border-t border-white/10 pt-5 text-xs text-slate-200 md:block">
+              <li className="flex items-center gap-2.5">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                Zero subscription fees — pay only for reserved hours
+              </li>
+              <li className="flex items-center gap-2.5">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                Switch seamlessly between Driver and Host modes anytime
+              </li>
+              <li className="flex items-center gap-2.5">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                Automated weekly revenue tracking for space owners
+              </li>
+            </ul>
+          </div>
         </section>
 
-        <section className="px-6 py-10 md:px-12">
+        <section className="flex flex-col justify-center px-6 py-10 sm:px-10 md:px-12">
           <form
             onSubmit={handleSubmit}
-            className="mx-auto max-w-md space-y-6"
+            className="mx-auto w-full max-w-sm space-y-5"
             aria-busy={loading}
           >
             <div>
-              <h2 className="text-2xl font-bold text-slate-900">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
+                Get Started
+              </p>
+              <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-slate-900">
                 Create your account
               </h2>
-
               <p className="mt-1 text-sm text-slate-500">
-                First, tell us how you plan to use ParkMitra.
+                Choose your primary role to personalize your workspace.
               </p>
             </div>
 
             <fieldset>
               <legend className="sr-only">Choose how you will use ParkMitra</legend>
               <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setRole("driver")}
-                aria-pressed={role === "driver"}
-                className="rounded-xl text-left focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-emerald-500/50"
-              >
-              <Card
-                className={`h-full cursor-pointer ${
-                  role === "driver"
-                    ? "border-emerald-500 bg-emerald-50"
-                    : ""
-                }`}
-              >
-                <CardContent className="flex flex-col items-center gap-2 p-5 text-center">
-                  <Car className="h-7 w-7 text-emerald-500" />
-                  <strong>Driver</strong>
-                  <span className="text-xs text-slate-500">
-                    I need parking
-                  </span>
-                </CardContent>
-              </Card>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setRole("owner")}
-                aria-pressed={role === "owner"}
-                className="rounded-xl text-left focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-emerald-500/50"
-              >
-              <Card
-                className={`h-full cursor-pointer ${
-                  role === "owner"
-                    ? "border-emerald-500 bg-emerald-50"
-                    : ""
-                }`}
-              >
-                <CardContent className="flex flex-col items-center gap-2 p-5 text-center">
-                  <Home className="h-7 w-7 text-emerald-500" />
-                  <strong>Owner</strong>
-                  <span className="text-xs text-slate-500">
-                    I have a space
-                  </span>
-                </CardContent>
-              </Card>
-              </button>
+                <RoleOption
+                  active={role === "driver"}
+                  onClick={() => setRole("driver")}
+                  icon={<Car className="h-4 w-4" />}
+                  title="Driver"
+                  subtitle="Book parking spots"
+                />
+                <RoleOption
+                  active={role === "owner"}
+                  onClick={() => setRole("owner")}
+                  icon={<Building2 className="h-4 w-4" />}
+                  title="Host"
+                  subtitle="List & earn"
+                />
               </div>
             </fieldset>
 
             <FormField
               id="full-name"
-              label="Full Name"
-              icon={<User />}
+              label="Full name"
+              icon={<User className="h-4 w-4" />}
               type="text"
               autoComplete="name"
               placeholder="Alex Mercer"
               value={fullName}
-              onChange={(event) =>
-                setFullName(event.target.value)
-              }
+              onChange={(event) => setFullName(event.target.value)}
             />
 
             <FormField
               id="register-email"
-              label="Email Address"
-              icon={<Mail />}
+              label="Email address"
+              icon={<Mail className="h-4 w-4" />}
               type="email"
               autoComplete="email"
               placeholder="alex@example.com"
               value={email}
-              onChange={(event) =>
-                setEmail(event.target.value)
-              }
+              onChange={(event) => setEmail(event.target.value)}
             />
 
-            <div className="space-y-2">
-              <Label htmlFor="register-password">Password</Label>
+            <div className="space-y-1.5">
+              <Label htmlFor="register-password" className="text-xs font-medium text-slate-700">
+                Password
+              </Label>
 
               <div className="relative">
-                <span className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500 [&>svg]:h-5 [&>svg]:w-5">
-                  <Lock />
-                </span>
-
+                <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <Input
                   id="register-password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="new-password"
-                  placeholder="Create a password"
+                  placeholder="Minimum 8 characters"
+                  minLength={8}
                   value={password}
-                  onChange={(event) =>
-                    setPassword(event.target.value)
-                  }
-                  className="h-[52px] rounded-xl bg-slate-50 pl-12 pr-12"
+                  onChange={(event) => setPassword(event.target.value)}
+                  className="pl-9 pr-10"
                   required
                 />
-
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-slate-400 hover:text-slate-600 focus:outline-none"
                 >
-                  {showPassword ? (
-                    <EyeOff className="h-5 w-5" />
-                  ) : (
-                    <Eye className="h-5 w-5" />
-                  )}
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
             </div>
 
             {error && (
-              <div role="alert" aria-live="assertive" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              <div
+                role="alert"
+                aria-live="assertive"
+                className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
+              >
                 {error}
               </div>
             )}
 
             {success && (
-              <div role="status" aria-live="polite" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800"
+              >
                 {success}
               </div>
             )}
 
-            <Button
-              type="submit"
-              disabled={loading}
-              className="h-14 w-full rounded-2xl bg-emerald-700 font-bold hover:bg-emerald-800"
-            >
+            <Button type="submit" disabled={loading} size="lg" className="w-full">
               {loading ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   Creating account...
                 </>
               ) : (
-                "Create Account"
+                "Create account"
               )}
             </Button>
 
-            <p className="text-center text-sm text-slate-600">
+            <p className="text-center text-xs text-slate-500">
               Already have an account?{" "}
               <button
                 type="button"
                 onClick={() => navigate("/")}
-                className="min-h-11 rounded-md px-2 font-bold text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                className="cursor-pointer font-semibold text-emerald-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 rounded"
               >
                 Sign in
               </button>
@@ -294,27 +291,44 @@ export default function Register() {
   )
 }
 
-function FormField({
-  id,
-  label,
-  icon,
-  ...props
-}) {
+function RoleOption({ active, onClick, icon, title, subtitle }) {
   return (
-    <div className="space-y-2">
-      <Label htmlFor={id}>{label}</Label>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "flex cursor-pointer flex-col items-start gap-1 rounded-xl border p-3.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600",
+        active
+          ? "border-emerald-600 bg-emerald-50/70 ring-1 ring-emerald-600/20"
+          : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60"
+      )}
+    >
+      <span
+        className={cn(
+          "flex h-7 w-7 items-center justify-center rounded-md",
+          active ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600"
+        )}
+      >
+        {icon}
+      </span>
+      <span className="mt-1 text-sm font-semibold text-slate-900">{title}</span>
+      <span className="text-xs text-slate-500">{subtitle}</span>
+    </button>
+  )
+}
 
+function FormField({ id, label, icon, ...props }) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id} className="text-xs font-medium text-slate-700">
+        {label}
+      </Label>
       <div className="relative">
-        <span className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500 [&>svg]:h-5 [&>svg]:w-5">
+        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
           {icon}
         </span>
-
-        <Input
-          id={id}
-          {...props}
-          className="h-[52px] rounded-xl bg-slate-50 pl-12"
-          required
-        />
+        <Input id={id} {...props} className="pl-9" required />
       </div>
     </div>
   )

@@ -9,6 +9,7 @@ from models.user import (
     UserProfile,
     UserUpdate,
 )
+from services.plate_ocr import normalize_plate
 from services.supabase import get_connection
 
 
@@ -217,56 +218,88 @@ def update_me(
     payload: UserUpdate,
     current_user: CurrentUserDep,
 ) -> dict:
+    has_name = payload.full_name is not None
+    has_plate = payload.license_plate is not None
+    has_car = payload.car_model is not None
 
-    if payload.full_name is None:
-        return _get_profile(
-            current_user.id,
-        )
-
-    full_name = payload.full_name.strip()
-
-    parts = full_name.split(
-        maxsplit=1
-    )
-
-    if len(parts) != 2:
-        raise HTTPException(
-            status_code=
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=(
-                "Please provide both first "
-                "and last name"
-            ),
-        )
-
-    first_name, last_name = parts
+    if not has_name and not has_plate and not has_car:
+        return _get_profile(current_user.id)
 
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                """
-                update public.accounts
-                set
-                    first_name = %s,
-                    last_name = %s
-                where id = %s
-                returning id
-                """,
-                (
-                    first_name,
-                    last_name,
-                    current_user.id,
-                ),
-            )
+            if has_name:
+                full_name = payload.full_name.strip()
+                parts = full_name.split(maxsplit=1)
+                if len(parts) != 2:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail="Please provide both first and last name",
+                    )
+                first_name, last_name = parts
+                cur.execute(
+                    """
+                    update public.accounts
+                    set
+                        first_name = %s,
+                        last_name = %s
+                    where id = %s
+                    returning id
+                    """,
+                    (first_name, last_name, current_user.id),
+                )
+                if cur.fetchone() is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail="Profile not found",
+                    )
 
-            updated = cur.fetchone()
+            if has_plate or has_car:
+                norm_plate = normalize_plate(payload.license_plate) if has_plate else None
+                if has_plate and (not norm_plate or len(norm_plate) < 4):
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail="Please enter a valid vehicle registration plate",
+                    )
 
-    if updated is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Profile not found",
-        )
+                cur.execute(
+                    "select license_plate, car_model from public.user_profiles where account_id = %s",
+                    (current_user.id,),
+                )
+                existing = cur.fetchone()
+                final_plate = norm_plate or (existing[0] if existing else None)
+                final_car = (
+                    payload.car_model.strip()
+                    if has_car and payload.car_model
+                    else (existing[1] if existing else "Passenger Car")
+                )
 
-    return _get_profile(
-        current_user.id,
-    )
+                if not final_plate:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail="License plate is required when saving vehicle details",
+                    )
+
+                cur.execute(
+                    """
+                    insert into public.user_profiles (account_id, license_plate, car_model)
+                    values (%s, %s, %s)
+                    on conflict (account_id) do update
+                        set license_plate = excluded.license_plate,
+                            car_model = excluded.car_model
+                    """,
+                    (current_user.id, final_plate, final_car),
+                )
+
+                if norm_plate:
+                    cur.execute(
+                        """
+                        update public.bookings
+                        set expected_plate = %s
+                        where user_id = %s
+                          and status in ('pending', 'confirmed')
+                          and expected_plate is null
+                        """,
+                        (norm_plate, current_user.id),
+                    )
+
+    return _get_profile(current_user.id)

@@ -63,6 +63,7 @@ class Settings(BaseSettings):
 
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
+    qr_jwt_secret: str = ""
 
     frontend_url: str = "http://localhost:5173"
     cors_origins: str = "http://localhost:5173"
@@ -96,6 +97,23 @@ class Settings(BaseSettings):
     @property
     def stripe_configured(self) -> bool:
         return bool(self.stripe_secret_key)
+
+    @property
+    def effective_qr_secret(self) -> str:
+        if self.qr_jwt_secret.strip():
+            return self.qr_jwt_secret.strip()
+        import hashlib
+
+        seed = (
+            self.supabase_service_role_key
+            or self.stripe_secret_key
+            or self.database_url
+        )
+        if not seed:
+            raise RuntimeError(
+                "QR signing requires QR_JWT_SECRET or a server-side secret."
+            )
+        return hashlib.sha256(f"parkmitra-qr:{seed}".encode("utf-8")).hexdigest()
 
 
 @lru_cache

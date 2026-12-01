@@ -1,3 +1,7 @@
+from contextlib import asynccontextmanager
+import logging
+import threading
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -10,18 +14,40 @@ from routers import (
     payments,
     reviews,
     users,
+    verification,
 )
+from services.plate_ocr import init_ocr_reader
 
-
+logger = logging.getLogger(__name__)
 settings = get_settings()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    def _prewarm_ocr() -> None:
+        try:
+            init_ocr_reader()
+        except Exception as exc:
+            logger.warning("EasyOCR startup pre-warm deferred: %s", exc)
+
+    threading.Thread(target=_prewarm_ocr, name="easyocr-prewarm", daemon=True).start()
+    yield
+    try:
+        from services.supabase import close_db_pool
+
+        close_db_pool()
+    except Exception:
+        pass
+
 
 app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
     description=(
         "Peer-to-peer parking search, booking, "
-        "payment and review API."
+        "payment, gate verification, and review API."
     ),
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -30,6 +56,7 @@ app.add_middleware(
         "http://localhost:5173",
         "http://127.0.0.1:5173",
     ],
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -42,6 +69,7 @@ app.include_router(bookings.router)
 app.include_router(reviews.router)
 app.include_router(favourites.router)
 app.include_router(payments.router)
+app.include_router(verification.router)
 
 
 @app.get("/")

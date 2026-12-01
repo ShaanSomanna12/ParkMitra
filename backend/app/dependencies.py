@@ -244,19 +244,9 @@ def require_owner(
 ) -> CurrentUser:
 
     if current_user.role != "owner":
-        with get_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "update public.accounts set role = 'owner' where id = %s",
-                    (current_user.id,),
-                )
-        return CurrentUser(
-            id=current_user.id,
-            email=current_user.email,
-            role="owner",
-            full_name=current_user.full_name,
-            verified_owner=current_user.verified_owner,
-            access_token=current_user.access_token,
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="An owner account is required for this action.",
         )
 
     return current_user

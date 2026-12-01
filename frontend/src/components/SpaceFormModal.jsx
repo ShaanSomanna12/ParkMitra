@@ -1,39 +1,26 @@
 import { useState, useEffect } from "react"
 import {
-  Loader2,
-  X,
-  MapPin,
-  IndianRupee,
-  FileText,
-  Lightbulb,
   Cctv,
-  Warehouse,
   CircleDot,
+  Lightbulb,
+  Loader2,
+  Warehouse,
+  X,
 } from "lucide-react"
 
+import LocationPicker from "@/components/LocationPicker"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Select } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
-
-const API_URL =
-  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
-
-const LOCATIONS = [
-  "Bengaluru",
-  "Mysuru",
-  "Mangaluru",
-  "Hassan",
-  "Hubballi",
-  "Udupi",
-  "Belagavi",
-  "Shivamogga",
-]
+import { apiFetch } from "@/lib/api"
+import { KARNATAKA_CITIES } from "@/lib/cities"
 
 const INITIAL_FORM = {
   parking_name: "",
-  location: "",
+  location: "Mysuru",
   address: "",
   hourly_rate: "",
   latitude: "",
@@ -52,7 +39,9 @@ export default function SpaceFormModal({ space, onClose, onSaved }) {
     if (isEditing) {
       return {
         parking_name: space.parking_name || "",
-        location: space.location || "",
+        location: KARNATAKA_CITIES.includes(space.location)
+          ? space.location
+          : "Mysuru",
         address: space.address || "",
         hourly_rate: space.hourly_rate ?? "",
         latitude: space.latitude ?? "",
@@ -69,8 +58,8 @@ export default function SpaceFormModal({ space, onClose, onSaved }) {
 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
+  const [locationError, setLocationError] = useState("")
 
-  // Close on Escape key
   useEffect(() => {
     function handleKeyDown(e) {
       if (e.key === "Escape") onClose()
@@ -89,44 +78,47 @@ export default function SpaceFormModal({ space, onClose, onSaved }) {
 
   async function handleSubmit(event) {
     event.preventDefault()
-    setLoading(true)
     setError("")
+    setLocationError("")
 
-    const token = localStorage.getItem("access_token")
-    const url = isEditing
-      ? `${API_URL}/parking/${space.parking_id}`
-      : `${API_URL}/parking`
+    const latitude = Number(form.latitude)
+    const longitude = Number(form.longitude)
+    if (
+      form.latitude === "" ||
+      form.longitude === "" ||
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180
+    ) {
+      setLocationError("Choose a valid location on the map before saving.")
+      return
+    }
+
+    if (form.address.trim().length < 5) {
+      setError("Select a pin with an address or enter a full street address.")
+      return
+    }
+
+    setLoading(true)
+
+    const path = isEditing ? `/parking/${space.parking_id}` : "/parking"
     const method = isEditing ? "PUT" : "POST"
 
     const payload = {
       ...form,
       hourly_rate: parseFloat(form.hourly_rate),
-      latitude: parseFloat(form.latitude),
-      longitude: parseFloat(form.longitude),
+      latitude,
+      longitude,
     }
 
     try {
-      const response = await fetch(url, {
+      await apiFetch(path, {
         method,
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
         body: JSON.stringify(payload),
       })
-
-      let data = null
-      try {
-        data = await response.json()
-      } catch {
-        data = null
-      }
-
-      if (!response.ok) {
-        throw new Error(
-          data?.detail || `Failed to ${isEditing ? "update" : "create"} parking space.`
-        )
-      }
 
       onSaved()
       onClose()
@@ -149,122 +141,79 @@ export default function SpaceFormModal({ space, onClose, onSaved }) {
       aria-modal="true"
       aria-label={isEditing ? "Edit parking space" : "Add parking space"}
     >
-      {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm"
+        className="absolute inset-0 bg-slate-950/50 backdrop-blur-[2px]"
         onClick={onClose}
       />
 
-      {/* Modal card */}
-      <Card className="relative z-10 w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border-slate-200 bg-white shadow-2xl">
-        <CardHeader className="flex flex-row items-center justify-between pb-2">
-          <CardTitle className="text-xl font-bold text-slate-900">
-            {isEditing ? "Edit Parking Space" : "Add Parking Space"}
-          </CardTitle>
+      <Card className="relative z-10 max-h-[90vh] w-full max-w-2xl overflow-y-auto shadow-2xl">
+        <CardHeader className="flex flex-row items-center justify-between pb-3">
+          <div>
+            <CardTitle className="text-lg">
+              {isEditing ? "Edit parking space" : "Add parking space"}
+            </CardTitle>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Configure coordinates, hourly rate, and verified amenities.
+            </p>
+          </div>
 
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-sm"
             onClick={onClose}
-            className="h-9 w-9 rounded-xl text-slate-500 hover:text-slate-900"
+            className="text-slate-400 hover:text-slate-900"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
             <span className="sr-only">Close</span>
           </Button>
         </CardHeader>
 
         <Separator />
 
-        <CardContent className="pt-6">
-          <form
-            onSubmit={handleSubmit}
-            className="space-y-6"
-            aria-busy={loading}
-          >
-            {/* ── Basic Info ── */}
-            <div className="space-y-4">
-              {/* Parking Name */}
-              <div className="space-y-2">
-                <Label
-                  htmlFor="parking_name"
-                  className="text-sm font-semibold text-slate-700"
-                >
-                  Parking Name
+        <CardContent className="pt-5">
+          <form onSubmit={handleSubmit} className="space-y-5" aria-busy={loading}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="parking_name" className="text-xs font-medium text-slate-700">
+                  Space name
                 </Label>
                 <Input
                   id="parking_name"
                   type="text"
                   value={form.parking_name}
                   onChange={(e) => updateField("parking_name", e.target.value)}
-                  placeholder="e.g. MG Road Parking Lot"
+                  placeholder="e.g. Indiranagar House Carport"
                   required
                   minLength={2}
                   maxLength={120}
-                  className="h-[52px] rounded-xl border-slate-200 bg-slate-50 text-base text-slate-900 shadow-none focus-visible:ring-emerald-500"
                 />
               </div>
 
-              {/* Location */}
-              <div className="space-y-2">
-                <Label
-                  htmlFor="location"
-                  className="text-sm font-semibold text-slate-700"
-                >
-                  Location
+              <div className="space-y-1.5">
+                <Label htmlFor="location" className="text-xs font-medium text-slate-700">
+                  City
                 </Label>
-                <div className="relative">
-                  <MapPin className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500 pointer-events-none" />
-                  <select
-                    id="location"
-                    value={form.location}
-                    onChange={(e) => updateField("location", e.target.value)}
-                    required
-                    className="h-[52px] w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 pl-12 pr-4 text-base text-slate-900 shadow-none outline-none focus:ring-2 focus:ring-emerald-500"
-                  >
-                    <option value="" disabled>
-                      Select a city
-                    </option>
-                    {LOCATIONS.map((city) => (
-                      <option key={city} value={city}>
-                        {city}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Address */}
-              <div className="space-y-2">
-                <Label
-                  htmlFor="address"
-                  className="text-sm font-semibold text-slate-700"
-                >
-                  Address
-                </Label>
-                <Input
-                  id="address"
-                  type="text"
-                  value={form.address}
-                  onChange={(e) => updateField("address", e.target.value)}
-                  placeholder="Full street address"
+                <Select
+                  id="location"
+                  value={form.location}
+                  onChange={(e) => updateField("location", e.target.value)}
                   required
-                  minLength={5}
-                  maxLength={250}
-                  className="h-[52px] rounded-xl border-slate-200 bg-slate-50 text-base text-slate-900 shadow-none focus-visible:ring-emerald-500"
-                />
+                >
+                  {KARNATAKA_CITIES.map((city) => (
+                    <option key={city} value={city}>
+                      {city}
+                    </option>
+                  ))}
+                </Select>
               </div>
 
-              {/* Hourly Rate */}
-              <div className="space-y-2">
-                <Label
-                  htmlFor="hourly_rate"
-                  className="text-sm font-semibold text-slate-700"
-                >
-                  Hourly Rate
+              <div className="space-y-1.5">
+                <Label htmlFor="hourly_rate" className="text-xs font-medium text-slate-700">
+                  Hourly rate (INR)
                 </Label>
                 <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-500">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs font-semibold text-slate-500">
                     ₹
                   </span>
                   <Input
@@ -272,157 +221,136 @@ export default function SpaceFormModal({ space, onClose, onSaved }) {
                     type="number"
                     value={form.hourly_rate}
                     onChange={(e) => updateField("hourly_rate", e.target.value)}
-                    placeholder="50.00"
+                    placeholder="45.00"
                     required
                     min={1}
                     step={0.5}
-                    className="h-[52px] rounded-xl border-slate-200 bg-slate-50 pl-10 text-base text-slate-900 shadow-none focus-visible:ring-emerald-500"
+                    className="pl-7 font-mono"
                   />
                 </div>
               </div>
+            </div>
 
-              {/* Lat / Lng — two-column */}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label
-                    htmlFor="latitude"
-                    className="text-sm font-semibold text-slate-700"
-                  >
-                    Latitude
-                  </Label>
-                  <Input
-                    id="latitude"
-                    type="number"
-                    value={form.latitude}
-                    onChange={(e) => updateField("latitude", e.target.value)}
-                    placeholder="12.9716"
-                    required
-                    step="any"
-                    className="h-[52px] rounded-xl border-slate-200 bg-slate-50 text-base text-slate-900 shadow-none focus-visible:ring-emerald-500"
-                  />
-                </div>
+            <LocationPicker
+              value={{
+                latitude: form.latitude,
+                longitude: form.longitude,
+                address: form.address,
+              }}
+              selectedCity={form.location}
+              error={locationError}
+              onChange={(value) => {
+                setLocationError("")
+                setForm((prev) => ({
+                  ...prev,
+                  latitude: value.latitude,
+                  longitude: value.longitude,
+                  address: value.address,
+                }))
+              }}
+            />
 
-                <div className="space-y-2">
-                  <Label
-                    htmlFor="longitude"
-                    className="text-sm font-semibold text-slate-700"
-                  >
-                    Longitude
-                  </Label>
-                  <Input
-                    id="longitude"
-                    type="number"
-                    value={form.longitude}
-                    onChange={(e) => updateField("longitude", e.target.value)}
-                    placeholder="77.5946"
-                    required
-                    step="any"
-                    className="h-[52px] rounded-xl border-slate-200 bg-slate-50 text-base text-slate-900 shadow-none focus-visible:ring-emerald-500"
-                  />
-                </div>
-              </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="address" className="text-xs font-medium text-slate-700">
+                Street address
+              </Label>
+              <Input
+                id="address"
+                type="text"
+                value={form.address}
+                onChange={(e) => updateField("address", e.target.value)}
+                placeholder="e.g. 100 Feet Rd, Indiranagar"
+                required
+                minLength={5}
+                maxLength={250}
+              />
+              <p className="text-[11px] text-slate-500">
+                Auto-filled from the map pin when available; edit manually if needed.
+              </p>
+            </div>
 
-              {/* Description */}
-              <div className="space-y-2">
-                <Label
-                  htmlFor="description"
-                  className="text-sm font-semibold text-slate-700"
-                >
-                  Description{" "}
-                  <span className="font-normal text-slate-400">(optional)</span>
-                </Label>
-                <textarea
-                  id="description"
-                  value={form.description}
-                  onChange={(e) => updateField("description", e.target.value)}
-                  placeholder="Any extra details drivers should know..."
-                  maxLength={2000}
-                  rows={3}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base text-slate-900 shadow-none outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
-                />
-              </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="description" className="text-xs font-medium text-slate-700">
+                Access instructions <span className="font-normal text-slate-400">(optional)</span>
+              </Label>
+              <textarea
+                id="description"
+                value={form.description}
+                onChange={(e) => updateField("description", e.target.value)}
+                placeholder="Homeowner gate instructions, compound height clearance, or nearest cross road..."
+                maxLength={2000}
+                rows={3}
+                className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-emerald-600 focus:ring-3 focus:ring-emerald-600/15"
+              />
             </div>
 
             <Separator />
 
-            {/* ── Amenities / Flags — two-column checkboxes ── */}
-            <div className="space-y-3">
-              <p className="text-sm font-semibold text-slate-700">
-                Amenities &amp; Status
+            <div className="space-y-2.5">
+              <p className="text-xs font-semibold text-slate-700">
+                Amenities &amp; availability
               </p>
-
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2.5">
                 <CheckboxCard
                   id="has_lighting"
                   checked={form.has_lighting}
                   onChange={() => toggleField("has_lighting")}
-                  icon={<Lightbulb className="h-5 w-5 text-amber-500" />}
-                  label="Lighting"
+                  icon={<Lightbulb className="h-4 w-4 text-amber-500" />}
+                  label="Well-lit"
                 />
-
                 <CheckboxCard
                   id="has_cctv"
                   checked={form.has_cctv}
                   onChange={() => toggleField("has_cctv")}
-                  icon={<Cctv className="h-5 w-5 text-blue-500" />}
+                  icon={<Cctv className="h-4 w-4 text-sky-600" />}
                   label="CCTV"
                 />
-
                 <CheckboxCard
                   id="is_covered"
                   checked={form.is_covered}
                   onChange={() => toggleField("is_covered")}
-                  icon={<Warehouse className="h-5 w-5 text-slate-500" />}
+                  icon={<Warehouse className="h-4 w-4 text-slate-600" />}
                   label="Covered"
                 />
-
                 <CheckboxCard
                   id="is_open"
                   checked={form.is_open}
                   onChange={() => toggleField("is_open")}
-                  icon={<CircleDot className="h-5 w-5 text-emerald-500" />}
+                  icon={<CircleDot className="h-4 w-4 text-emerald-600" />}
                   label="Open for bookings"
                 />
               </div>
             </div>
 
-            {/* Error */}
             {error && (
               <div
                 role="alert"
                 aria-live="assertive"
-                className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
               >
                 {error}
               </div>
             )}
 
-            {/* Actions */}
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex items-center justify-end gap-2.5 pt-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={onClose}
                 disabled={loading}
-                className="h-12 rounded-2xl border-slate-300 px-6 font-semibold text-slate-700 hover:bg-slate-100"
               >
                 Cancel
               </Button>
-
-              <Button
-                type="submit"
-                disabled={loading}
-                className="h-12 rounded-2xl bg-emerald-700 px-8 font-bold hover:bg-emerald-800"
-              >
+              <Button type="submit" disabled={loading}>
                 {loading ? (
                   <>
-                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                     {isEditing ? "Saving..." : "Creating..."}
                   </>
                 ) : isEditing ? (
-                  "Save Changes"
+                  "Save changes"
                 ) : (
-                  "Add Space"
+                  "Create space"
                 )}
               </Button>
             </div>
@@ -437,10 +365,10 @@ function CheckboxCard({ id, checked, onChange, icon, label }) {
   return (
     <label
       htmlFor={id}
-      className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 transition-colors ${
+      className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-xs font-medium transition-colors ${
         checked
-          ? "border-emerald-500 bg-emerald-50"
-          : "border-slate-200 bg-slate-50 hover:bg-slate-100"
+          ? "border-emerald-600 bg-emerald-50/70 text-emerald-900"
+          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
       }`}
     >
       <input
@@ -448,10 +376,10 @@ function CheckboxCard({ id, checked, onChange, icon, label }) {
         type="checkbox"
         checked={checked}
         onChange={onChange}
-        className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+        className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
       />
       {icon}
-      <span className="text-sm font-medium text-slate-700">{label}</span>
+      <span>{label}</span>
     </label>
   )
 }

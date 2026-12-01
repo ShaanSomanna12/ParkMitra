@@ -27,6 +27,16 @@ class UserUpdate(BaseModel):
         min_length=3,
         max_length=100,
     )
+    license_plate: str | None = Field(
+        default=None,
+        min_length=4,
+        max_length=20,
+    )
+    car_model: str | None = Field(
+        default=None,
+        min_length=2,
+        max_length=100,
+    )
 
 
 class OwnerGarageSummary(BaseModel):

@@ -3,9 +3,7 @@
 ## Transformation
 
 The source plan provides WGS84 latitude/longitude values and Karnataka city
-centers. It does not define a geodetic grid shift or datum for Sydney data,
-so the migration script uses the Sydney reference frame only to preserve
-backward-compatible coordinate offsets:
+centers. 
 
 `target = target_city_center + (source - SYDNEY_REFERENCE)`
 
