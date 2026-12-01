@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { formatCurrency } from "@/lib/format"
+import { vehicleSizeLabel } from "@/lib/vehicleSizes"
 import { cn } from "@/lib/utils"
 
 export default function ParkingCard({
@@ -21,6 +22,7 @@ export default function ParkingCard({
   imageIndex = 0,
   isFavourite = false,
   onToggleFavourite,
+  vehicleSize = "sedan",
 }) {
   const navigate = useNavigate()
   const parkingImage = parking.image_url || imageSrc
@@ -65,9 +67,27 @@ export default function ParkingCard({
                 />
               </button>
             )}
-            <Badge className="border-white/70 bg-white/95 text-emerald-800 shadow-sm backdrop-blur-sm">
-              <BadgeCheck className="h-3 w-3 text-emerald-600" />
-              Verified
+            <Badge
+              className={cn(
+                "border-white/70 bg-white/95 shadow-sm backdrop-blur-sm",
+                parking.owner?.verified_owner
+                  ? "text-emerald-800"
+                  : "text-slate-700"
+              )}
+            >
+              <BadgeCheck
+                className={cn(
+                  "h-3 w-3",
+                  parking.owner?.verified_owner
+                    ? "text-emerald-600"
+                    : "text-slate-400"
+                )}
+              />
+              {parking.owner?.verified_owner
+                ? "Verified Host"
+                : parking.owner?.trust_score
+                ? `Trust ${parking.owner.trust_score}%`
+                : "Listed Host"}
             </Badge>
           </div>
         </div>
@@ -106,7 +126,20 @@ export default function ParkingCard({
             <span className="line-clamp-2 leading-5">{parking.address}</span>
           </div>
 
+          {parking.owner?.full_name && (
+            <p className="text-[11px] text-slate-500">
+              Hosted by{" "}
+              <span className="font-medium text-slate-700">
+                {parking.owner.full_name}
+              </span>
+              {parking.owner.no_key_handover && " · Keep your keys"}
+            </p>
+          )}
+
           <div className="flex flex-wrap gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+              Fits up to {vehicleSizeLabel(parking.max_vehicle_size)}
+            </span>
             {parking.has_cctv && (
               <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
                 <Camera className="h-3 w-3 text-slate-500" />
@@ -131,9 +164,12 @@ export default function ParkingCard({
         <Button
           className="w-full"
           onClick={() =>
-            navigate(`/parking/${parking.parking_id}?image=${imageIndex}`, {
+            navigate(
+              `/parking/${parking.parking_id}?image=${imageIndex}&vehicle_size=${encodeURIComponent(vehicleSize)}`,
+              {
               state: { parkingImage },
-            })
+              }
+            )
           }
         >
           View space

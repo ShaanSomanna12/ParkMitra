@@ -9,6 +9,7 @@ import {
   Plus,
   QrCode,
   Search,
+  ShieldCheck,
   Star,
   ToggleLeft,
   ToggleRight,
@@ -17,6 +18,7 @@ import {
 
 import AppHeader from "@/components/AppHeader"
 import AppFooter from "@/components/AppFooter"
+import HostTrustProfile from "@/components/HostTrustProfile"
 import OwnerGateVerification from "@/components/OwnerGateVerification"
 import SpaceFormModal from "@/components/SpaceFormModal"
 import { Badge } from "@/components/ui/badge"
@@ -35,6 +37,7 @@ import {
 import { TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { apiFetch, getAccessToken } from "@/lib/api"
 import { formatCurrency, formatDate } from "@/lib/format"
+import { vehicleSizeLabel } from "@/lib/vehicleSizes"
 
 export default function OwnerDashboard() {
   const navigate = useNavigate()
@@ -46,9 +49,12 @@ export default function OwnerDashboard() {
   const [showForm, setShowForm] = useState(false)
   const [editingSpace, setEditingSpace] = useState(null)
 
-  const [activeTab, setActiveTab] = useState(() =>
-    window.location.hash === "#verification" ? "verification" : "spaces"
-  )
+  const [activeTab, setActiveTab] = useState(() => {
+    if (window.location.hash === "#verification") return "verification"
+    if (window.location.hash === "#profile") return "profile"
+    return "spaces"
+  })
+  const [hostTrust, setHostTrust] = useState(null)
 
   const [query, setQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
@@ -66,8 +72,17 @@ export default function OwnerDashboard() {
         setLoading(true)
         setError("")
       }
-      const data = await apiFetch("/users/me/owner-dashboard")
+      const [data, trustData] = await Promise.all([
+        apiFetch("/users/me/owner-dashboard"),
+        apiFetch("/users/me/host-profile").catch(() => null),
+      ])
       setDashboard(data)
+      if (trustData) {
+        setHostTrust(trustData)
+        if (!trustData.profile_complete && location.hash !== "#verification") {
+          setActiveTab("profile")
+        }
+      }
     } catch (err) {
       console.error("Owner dashboard error:", err)
       if (err?.status === 401) {
@@ -82,7 +97,7 @@ export default function OwnerDashboard() {
     } finally {
       if (!quiet) setLoading(false)
     }
-  }, [navigate])
+  }, [location.hash, navigate])
 
   useEffect(() => {
     loadDashboard(false)
@@ -91,6 +106,8 @@ export default function OwnerDashboard() {
   useEffect(() => {
     if (location.hash === "#verification") {
       setActiveTab("verification")
+    } else if (location.hash === "#profile") {
+      setActiveTab("profile")
     } else if (location.hash === "#spaces" || location.hash === "#earnings") {
       setActiveTab("spaces")
     }
@@ -104,6 +121,19 @@ export default function OwnerDashboard() {
       element.scrollIntoView({ behavior: "smooth", block: "start" })
     }
   }, [dashboard, location.hash])
+
+  function handleOpenAddSpace() {
+    if (hostTrust && !hostTrust.profile_complete) {
+      setError(
+        "Complete all details in your Host Profile & Trust checklist before listing a parking space."
+      )
+      setActiveTab("profile")
+      return
+    }
+    setError("")
+    setEditingSpace(null)
+    setShowForm(true)
+  }
 
   async function handleToggle(parkingId, currentOpen) {
     try {
@@ -127,7 +157,7 @@ export default function OwnerDashboard() {
       setDeleteTarget(null)
       loadDashboard(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not close space.")
+      setError(err instanceof Error ? err.message : "Could not delete space.")
       setDeleteTarget(null)
     } finally {
       setDeleting(false)
@@ -193,6 +223,24 @@ export default function OwnerDashboard() {
 
           <div className="flex flex-wrap gap-2">
             <Button
+              variant={activeTab === "profile" ? "dark" : "outline"}
+              onClick={() => setActiveTab("profile")}
+              className="gap-1.5"
+            >
+              <ShieldCheck className="h-4 w-4 text-emerald-600" />
+              Host Profile
+              {hostTrust && (
+                <Badge
+                  variant={hostTrust.verified_owner ? "default" : "warning"}
+                  className="ml-0.5"
+                >
+                  {hostTrust.verified_owner
+                    ? "Verified"
+                    : `${hostTrust.trust_score ?? 0}%`}
+                </Badge>
+              )}
+            </Button>
+            <Button
               variant={activeTab === "verification" ? "dark" : "outline"}
               onClick={() => setActiveTab("verification")}
               className="gap-1.5"
@@ -201,10 +249,7 @@ export default function OwnerDashboard() {
               Gate Verification
             </Button>
             <Button
-              onClick={() => {
-                setEditingSpace(null)
-                setShowForm(true)
-              }}
+              onClick={handleOpenAddSpace}
               className="gap-1.5"
             >
               <Plus className="h-4 w-4" />
@@ -229,8 +274,37 @@ export default function OwnerDashboard() {
               <QrCode className="h-3.5 w-3.5" />
               Gate QR &amp; Plate Verification
             </TabsTrigger>
+            <TabsTrigger
+              active={activeTab === "profile"}
+              onClick={() => setActiveTab("profile")}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Host Profile &amp; Trust
+            </TabsTrigger>
           </TabsList>
         </div>
+
+        {hostTrust && !hostTrust.profile_complete && activeTab !== "profile" && (
+          <div className="mb-6 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold text-amber-950">
+                Complete your Host Profile ({hostTrust.trust_score ?? 0}/100) before hosting a parking space
+              </p>
+              <p className="text-xs text-amber-800">
+                Fill in all identity, gate phone, backup contact, property ownership, arrival note, and safety commitments so drivers trust your listing.
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setActiveTab("profile")}
+              className="shrink-0 gap-1.5"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              Complete Host Profile
+            </Button>
+          </div>
+        )}
 
         {error && (
           <div
@@ -242,7 +316,25 @@ export default function OwnerDashboard() {
           </div>
         )}
 
-        {activeTab === "verification" ? (
+        {activeTab === "profile" ? (
+          <section id="profile" className="scroll-mt-24">
+            <HostTrustProfile
+              onProfileUpdated={(updated) => {
+                setHostTrust(updated)
+                if (updated.profile_complete) {
+                  setError("")
+                }
+                void loadDashboard(true)
+              }}
+              onProceedToHost={() => {
+                setError("")
+                setActiveTab("spaces")
+                setEditingSpace(null)
+                setShowForm(true)
+              }}
+            />
+          </section>
+        ) : activeTab === "verification" ? (
           <section id="verification" className="scroll-mt-24">
             <OwnerGateVerification onSessionChanged={() => void loadDashboard(true)} />
           </section>
@@ -356,6 +448,7 @@ export default function OwnerDashboard() {
                           <TableHead>Space</TableHead>
                           <TableHead>City</TableHead>
                           <TableHead>Rate</TableHead>
+                          <TableHead>Vehicle capacity</TableHead>
                           <TableHead>Bookings</TableHead>
                           <TableHead>Weekly Revenue</TableHead>
                           <TableHead>Rating</TableHead>
@@ -384,6 +477,16 @@ export default function OwnerDashboard() {
                             <TableCell className="text-slate-700">{garage.location}</TableCell>
                             <TableCell className="font-mono font-medium tabular-nums text-slate-900">
                               {formatCurrency(garage.hourly_rate)}/hr
+                            </TableCell>
+                            <TableCell>
+                              <span className="text-xs font-medium text-slate-700">
+                                {vehicleSizeLabel(garage.max_vehicle_size)}
+                              </span>
+                              {(garage.driveway_length_ft || garage.driveway_width_ft) && (
+                                <span className="block text-[10px] text-slate-500">
+                                  {garage.driveway_length_ft || "—"} × {garage.driveway_width_ft || "—"} ft
+                                </span>
+                              )}
                             </TableCell>
                             <TableCell className="font-mono tabular-nums text-slate-700">
                               {garage.weekly_bookings}
@@ -435,7 +538,7 @@ export default function OwnerDashboard() {
                                 <Button
                                   variant="outline"
                                   size="icon-xs"
-                                  aria-label={`Close ${garage.parking_name}`}
+                                  aria-label={`Delete ${garage.parking_name}`}
                                   onClick={() => setDeleteTarget(garage)}
                                   className="text-red-600 hover:border-red-200 hover:bg-red-50"
                                 >
@@ -471,10 +574,10 @@ export default function OwnerDashboard() {
       <Dialog
         open={Boolean(deleteTarget)}
         onClose={() => !deleting && setDeleteTarget(null)}
-        title="Close parking space?"
+        title="Delete parking space?"
         description={
           deleteTarget
-            ? `This will mark ${deleteTarget.parking_name} (${deleteTarget.parking_id}) as closed so drivers can no longer book it.`
+            ? `${deleteTarget.parking_name} (${deleteTarget.parking_id}) will be removed from your inventory and from new searches. Existing bookings and history will be kept.`
             : ""
         }
       >
@@ -494,10 +597,10 @@ export default function OwnerDashboard() {
             {deleting ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Closing...
+                Deleting...
               </>
             ) : (
-              "Close space"
+              "Delete space"
             )}
           </Button>
         </div>

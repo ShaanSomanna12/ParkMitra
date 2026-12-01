@@ -91,6 +91,7 @@ export default function OwnerGateVerification({ onSessionChanged }) {
   const [selectedPlateCameraId, setSelectedPlateCameraId] = useState("")
   const [plateCamActive, setPlateCamActive] = useState(false)
   const [plateCamError, setPlateCamError] = useState("")
+  const [phoneStreamUrl, setPhoneStreamUrl] = useState("")
   const [plateSubmitting, setPlateSubmitting] = useState(false)
   const [plateResult, setPlateResult] = useState(null)
   const [plateError, setPlateError] = useState("")
@@ -471,6 +472,46 @@ export default function OwnerGateVerification({ onSessionChanged }) {
     }
   }
 
+  async function verifyPhoneStream() {
+    if (!activeBookingId) {
+      setPlateError("Select a checked-in booking before verifying a vehicle plate.")
+      return
+    }
+
+    if (!phoneStreamUrl.trim()) {
+      setPlateError("Enter the MJPEG URL shown by your phone camera app.")
+      return
+    }
+
+    stopPlateCamera()
+    try {
+      setPlateSubmitting(true)
+      setPlateError("")
+      setPlateResult(null)
+
+      const data = await apiFetch(
+        `/owner/verification/${activeBookingId}/plate-check-stream`,
+        {
+          method: "POST",
+          body: JSON.stringify({ stream_url: phoneStreamUrl.trim() }),
+        }
+      )
+
+      setPlateResult(data)
+      setCorrectedPlate(data.detected_plate || data.booking?.expected_plate || "")
+      await loadVerificationData(true)
+      onSessionChanged?.()
+    } catch (err) {
+      setPlateError(
+        err instanceof Error
+          ? err.message
+          : "Could not capture a frame from the phone camera."
+      )
+    } finally {
+      setPlateSubmitting(false)
+    }
+  }
+
   function handleCaptureFromVideo() {
     const video = videoRef.current
     const canvas = canvasRef.current
@@ -816,6 +857,46 @@ export default function OwnerGateVerification({ onSessionChanged }) {
                   </option>
                 ))}
               </Select>
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+              <Label htmlFor="phone-camera-stream" className="text-xs text-slate-700">
+                Phone IP camera MJPEG URL
+              </Label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  id="phone-camera-stream"
+                  type="url"
+                  value={phoneStreamUrl}
+                  onChange={(event) => setPhoneStreamUrl(event.target.value)}
+                  placeholder="http://192.168.1.5:8080/video"
+                  disabled={plateSubmitting}
+                  className="h-10 flex-1 font-mono text-xs"
+                />
+                <Button
+                  type="button"
+                  onClick={() => void verifyPhoneStream()}
+                  disabled={!activeBooking || plateSubmitting || !phoneStreamUrl.trim()}
+                  className="gap-2"
+                >
+                  {plateSubmitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Capturing &amp; running OCR...
+                    </>
+                  ) : (
+                    <>
+                      <Camera className="h-4 w-4" />
+                      Capture phone frame &amp; verify
+                    </>
+                  )}
+                </Button>
+              </div>
+              <p className="text-[11px] leading-5 text-slate-500">
+                Enter the HTTP MJPEG URL from your phone camera app. Keep the phone and
+                ParkMitra backend on the same Wi-Fi; the laptop backend fetches a frame
+                and runs EasyOCR. The laptop webcam remains available below as a fallback.
+              </p>
             </div>
 
             {/* Camera Video Viewport with Plate Alignment Guide Overlay */}

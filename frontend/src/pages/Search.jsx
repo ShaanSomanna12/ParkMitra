@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import {
   Camera,
@@ -24,6 +24,7 @@ import { API_URL, apiFetch, getAccessToken } from "@/lib/api"
 import { KARNATAKA_CITIES } from "@/lib/cities"
 import { getDefaultBookingDate, getDefaultTimeWindow } from "@/lib/format"
 import { PARKING_IMAGES } from "@/lib/parkingImages"
+import { isVehicleSize, VEHICLE_SIZE_OPTIONS, vehicleSizeGuidance } from "@/lib/vehicleSizes"
 import { cn } from "@/lib/utils"
 
 export default function Search() {
@@ -33,6 +34,7 @@ export default function Search() {
   const requestedDate = initialParams.get("date")
   const requestedStart = initialParams.get("start")
   const requestedEnd = initialParams.get("end")
+  const requestedVehicleSize = initialParams.get("vehicle_size")
   const defaultWindow = getDefaultTimeWindow()
 
   const [location, setLocation] = useState(
@@ -43,6 +45,9 @@ export default function Search() {
   const [date, setDate] = useState(requestedDate || getDefaultBookingDate())
   const [startTime, setStartTime] = useState(requestedStart || defaultWindow.startTime)
   const [endTime, setEndTime] = useState(requestedEnd || defaultWindow.endTime)
+  const [vehicleSize, setVehicleSize] = useState(
+    isVehicleSize(requestedVehicleSize) ? requestedVehicleSize : "sedan"
+  )
 
   const [parkingSpaces, setParkingSpaces] = useState([])
   const [mapHtml, setMapHtml] = useState("")
@@ -57,15 +62,21 @@ export default function Search() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
 
-  async function loadFavourites() {
+  const loadFavourites = useCallback(async () => {
     if (!getAccessToken()) return
     try {
-      const favs = await apiFetch("/favourites")
+      const [favs, profile] = await Promise.all([
+        apiFetch("/favourites").catch(() => []),
+        apiFetch("/users/me").catch(() => null),
+      ])
       setFavouriteIds(new Set(favs.map((f) => f.parking_id)))
+      if (!isVehicleSize(requestedVehicleSize) && isVehicleSize(profile?.vehicle_size)) {
+        setVehicleSize(profile.vehicle_size)
+      }
     } catch {
       // Non-blocking if user isn't logged in or token expired
     }
-  }
+  }, [requestedVehicleSize])
 
   async function toggleFavourite(parkingId) {
     if (!getAccessToken()) return
@@ -122,6 +133,7 @@ export default function Search() {
         booking_date: date,
         start_time: `${startTime}:00`,
         end_time: `${endTime}:00`,
+        vehicle_size: vehicleSize,
         limit: "10",
       })
       const query = params.toString()
@@ -179,14 +191,14 @@ export default function Search() {
 
   useEffect(() => {
     loadFavourites()
-  }, [])
+  }, [loadFavourites])
 
   useEffect(() => {
     searchParking()
     const intervalId = window.setInterval(searchParking, 30_000)
     return () => window.clearInterval(intervalId)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location, date, startTime, endTime])
+  }, [location, date, startTime, endTime, vehicleSize])
 
   const filteredSpaces = useMemo(() => {
     return parkingSpaces.filter((space) => {
@@ -225,7 +237,7 @@ export default function Search() {
           aria-label="Search filters"
           className="mb-6 rounded-2xl border border-[#e6e1d8] bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)]"
         >
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.1fr_1fr_0.85fr_0.85fr_auto]">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.1fr_1fr_0.85fr_0.85fr_1fr_auto]">
             <div className="space-y-1">
               <Label htmlFor="location" className="text-xs font-medium text-slate-600">
                 City
@@ -277,6 +289,26 @@ export default function Search() {
                 value={endTime}
                 onChange={(event) => setEndTime(event.target.value)}
               />
+            </div>
+
+            <div className="space-y-1">
+              <Label htmlFor="search-vehicle-size" className="text-xs font-medium text-slate-600">
+                Vehicle size
+              </Label>
+              <Select
+                id="search-vehicle-size"
+                value={vehicleSize}
+                onChange={(event) => setVehicleSize(event.target.value)}
+              >
+                {VEHICLE_SIZE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+              <p className="text-[10px] leading-4 text-slate-500">
+                {vehicleSizeGuidance(vehicleSize)}
+              </p>
             </div>
 
             <div className="flex items-end sm:col-span-2 lg:col-span-1">
@@ -410,6 +442,7 @@ export default function Search() {
                       imageIndex={index % PARKING_IMAGES.length}
                       isFavourite={favouriteIds.has(parking.parking_id)}
                       onToggleFavourite={getAccessToken() ? toggleFavourite : undefined}
+                      vehicleSize={vehicleSize}
                     />
                   ))}
                 </div>

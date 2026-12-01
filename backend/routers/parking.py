@@ -31,6 +31,8 @@ from models.parking import (
     ParkingSearchResult,
     ParkingUpdate,
 )
+from models.vehicle import VehicleSize
+from services.host_trust import fetch_host_trust_status
 from services.search import (
     get_parking_space,
     list_parking_spaces,
@@ -80,6 +82,7 @@ def search(
     booking_date: date,
     start_time: time,
     end_time: time,
+    vehicle_size: VehicleSize = "sedan",
     limit: Annotated[
         int,
         Query(ge=1, le=20),
@@ -103,6 +106,7 @@ def search(
             booking_date=booking_date,
             start_time=start_time,
             end_time=end_time,
+            vehicle_size=vehicle_size,
             limit=limit,
         )
 
@@ -116,6 +120,7 @@ def parking_map(
     booking_date: date,
     start_time: time,
     end_time: time,
+    vehicle_size: VehicleSize = "sedan",
     limit: Annotated[
         int,
         Query(ge=1, le=20),
@@ -143,6 +148,7 @@ def parking_map(
             booking_date=booking_date,
             start_time=start_time,
             end_time=end_time,
+            vehicle_size=vehicle_size,
             limit=limit,
         )
 
@@ -428,6 +434,16 @@ def create_parking(
     owner: OwnerDep,
     client: UserClientDep,
 ) -> dict:
+    trust = fetch_host_trust_status(client, owner.id, full_name=owner.full_name)
+    if not trust["profile_complete"]:
+        missing = "; ".join(trust["missing_steps"])
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Complete all Host Profile details before listing a parking space: "
+                f"{missing}."
+            ),
+        )
 
     with client.cursor() as cur:
         try:
@@ -475,6 +491,9 @@ def create_parking(
                     address,
                     hourly_rate,
                     is_open,
+                    max_vehicle_size,
+                    driveway_length_ft,
+                    driveway_width_ft,
                     latitude,
                     longitude,
                     has_lighting,
@@ -483,6 +502,9 @@ def create_parking(
                     description
                 )
                 values (
+                    %s,
+                    %s,
+                    %s,
                     %s,
                     %s,
                     %s,
@@ -506,6 +528,9 @@ def create_parking(
                     payload.address,
                     payload.hourly_rate,
                     payload.is_open,
+                    payload.max_vehicle_size,
+                    payload.driveway_length_ft,
+                    payload.driveway_width_ft,
                     payload.latitude,
                     payload.longitude,
                     payload.has_lighting,
@@ -587,6 +612,12 @@ def update_parking(
         exclude_none=True,
         exclude={"availability"},
     )
+    for dimension in (
+        "driveway_length_ft",
+        "driveway_width_ft",
+    ):
+        if dimension in payload.model_fields_set:
+            updates[dimension] = getattr(payload, dimension)
 
     with client.cursor() as cur:
         try:
@@ -688,10 +719,13 @@ def delete_parking(
         cur.execute(
             """
             update public.garages
-            set is_open = false
+            set
+                is_open = false,
+                archived_at = now()
             where
                 parking_id = %s
                 and owner_id = %s
+                and archived_at is null
             returning parking_id
             """,
             (

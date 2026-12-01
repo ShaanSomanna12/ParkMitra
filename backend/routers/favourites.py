@@ -52,6 +52,7 @@ def list_favourites(
                 on a.id = g.owner_id
 
             where f.user_id = %s
+              and g.archived_at is null
 
             order by f.created_at desc
             """,
@@ -97,10 +98,10 @@ def add_favourite(
                     user_id,
                     parking_id
                 )
-                values (
-                    %s,
-                    %s
-                )
+                select %s, g.parking_id
+                from public.garages g
+                where g.parking_id = %s
+                  and g.archived_at is null
                 returning
                     id,
                     user_id,
@@ -114,6 +115,11 @@ def add_favourite(
             )
 
             favourite = cur.fetchone()
+            if favourite is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Parking space not found",
+                )
 
     except UniqueViolation as exc:
         raise HTTPException(

@@ -3,32 +3,37 @@ import { Link, useLocation, useNavigate } from "react-router-dom"
 import { Building2, Car, LogOut } from "lucide-react"
 
 import BrandLogo from "@/components/BrandLogo"
+import LanguageToggle from "@/components/LanguageToggle"
 import { Button } from "@/components/ui/button"
 import { clearPendingRedirect } from "@/lib/authRedirect"
 import { getInitials, getStoredUser } from "@/lib/format"
+import { useLanguage } from "@/lib/language"
 import { requireSupabase } from "@/lib/supabase"
 import { cn } from "@/lib/utils"
 
 export default function AppHeader() {
   const navigate = useNavigate()
   const location = useLocation()
+  const [lang] = useLanguage()
   const [signOutError, setSignOutError] = useState("")
 
   const isHostMode = location.pathname.startsWith("/owner")
   const homePath = isHostMode ? "/owner" : "/home"
   const currentUser = getStoredUser()
+  const isKannada = lang === "kn"
 
   const navItems = isHostMode
     ? [
-        { label: "Overview", to: "/owner", match: (p, h) => p.startsWith("/owner") && !h },
-        { label: "Gate Scanner", to: "/owner#verification", match: (_p, h) => h === "#verification" },
-        { label: "My Spaces", to: "/owner#spaces", match: (_p, h) => h === "#spaces" },
-        { label: "Earnings", to: "/owner#earnings", match: (_p, h) => h === "#earnings" },
+        { label: isKannada ? "ಅವಲೋಕನ" : "Overview", to: "/owner", match: (p, h) => p.startsWith("/owner") && !h },
+        { label: isKannada ? "ಗೇಟ್ ಸ್ಕ್ಯಾನರ್" : "Gate Scanner", to: "/owner#verification", match: (_p, h) => h === "#verification" },
+        { label: isKannada ? "ನನ್ನ ಜಾಗಗಳು" : "My Spaces", to: "/owner#spaces", match: (_p, h) => h === "#spaces" },
+        { label: isKannada ? "ಗಳಿಕೆ" : "Earnings", to: "/owner#earnings", match: (_p, h) => h === "#earnings" },
+        { label: isKannada ? "ಹೋಸ್ಟ್ ಪ್ರೊಫೈಲ್" : "Host Profile", to: "/owner#profile", match: (_p, h) => h === "#profile" },
       ]
     : [
-        { label: "Home", to: "/home", match: (p) => p === "/home" },
-        { label: "Find Parking", to: "/search", match: (p) => p.startsWith("/search") || p.startsWith("/parking") },
-        { label: "My Bookings", to: "/dashboard", match: (p) => p.startsWith("/dashboard") || p.startsWith("/check-in") || p.startsWith("/payment") },
+        { label: isKannada ? "ಮುಖಪುಟ" : "Home", to: "/home", match: (p) => p === "/home" },
+        { label: isKannada ? "ಪಾರ್ಕಿಂಗ್ ಹುಡುಕಿ" : "Find Parking", to: "/search", match: (p) => p.startsWith("/search") || p.startsWith("/parking") },
+        { label: isKannada ? "ನನ್ನ ಬುಕಿಂಗ್‌ಗಳು" : "My Bookings", to: "/dashboard", match: (p) => p.startsWith("/dashboard") || p.startsWith("/check-in") || p.startsWith("/payment") },
       ]
 
   async function handleSignOut() {
@@ -110,6 +115,8 @@ export default function AppHeader() {
         </nav>
 
         <div className="flex items-center gap-2.5">
+          <LanguageToggle className="hidden sm:inline-flex" />
+
           {/* Segmented Driver / Host Workspace Switcher */}
           <div
             role="group"
@@ -148,9 +155,14 @@ export default function AppHeader() {
           </div>
 
           {currentUser && (
-            <div
-              className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1 lg:flex"
-              title={currentUser.email || currentUser.full_name}
+            <Link
+              to={isHostMode ? "/owner#profile" : "/dashboard"}
+              className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1 transition-colors hover:border-emerald-300 hover:bg-emerald-50/40 lg:flex"
+              title={
+                isHostMode
+                  ? "Open Host Trust Profile"
+                  : currentUser.email || currentUser.full_name
+              }
             >
               <span className="flex h-6 w-6 items-center justify-center rounded-md bg-slate-900 text-[10px] font-semibold text-white">
                 {getInitials(currentUser.full_name || currentUser.email)}
@@ -158,7 +170,7 @@ export default function AppHeader() {
               <span className="max-w-[120px] truncate text-xs font-medium text-slate-700">
                 {currentUser.full_name || currentUser.email}
               </span>
-            </div>
+            </Link>
           )}
 
           {signOutError && (

@@ -5,9 +5,16 @@ from psycopg.rows import dict_row
 
 from app.dependencies import CurrentUserDep
 from models.user import (
+    HostTrustProfileResponse,
+    HostTrustProfileUpdate,
     OwnerDashboardResponse,
     UserProfile,
     UserUpdate,
+)
+from services.host_trust import (
+    compute_host_trust,
+    default_host_profile_fields,
+    normalize_phone,
 )
 from services.plate_ocr import normalize_plate
 from services.supabase import get_connection
@@ -35,7 +42,8 @@ def _get_profile(
                     a.role,
                     a.created_at,
                     up.license_plate,
-                    up.car_model
+                    up.car_model,
+                    coalesce(up.vehicle_size, 'sedan') as vehicle_size
                 from public.accounts a
                 left join public.user_profiles up
                     on up.account_id = a.id
@@ -45,6 +53,35 @@ def _get_profile(
             )
 
             account = cur.fetchone()
+
+            if account is not None:
+                cur.execute(
+                    """
+                    select
+                        contact_phone,
+                        emergency_contact_phone,
+                        property_type,
+                        ownership_status,
+                        gov_id_type,
+                        gov_id_last4,
+                        identity_confirmed,
+                        address_proof_confirmed,
+                        response_time_label,
+                        host_bio,
+                        is_resident_onsite,
+                        has_gated_entry,
+                        provides_qr_gate_check,
+                        no_key_handover,
+                        women_safe_well_lit,
+                        cctv_recording_available
+                    from public.host_profiles
+                    where account_id = %s
+                    """,
+                    (user_id,),
+                )
+                host_row = cur.fetchone()
+            else:
+                host_row = None
 
     if account is None:
         raise HTTPException(
@@ -59,11 +96,110 @@ def _get_profile(
         f"{first_name} {last_name}"
     )
 
-    # Your current schema has no owner verification
-    # column yet.
-    account["verified_owner"] = False
+    account["verified_owner"] = compute_host_trust(host_row)["verified_owner"]
 
     return account
+
+
+def _ensure_owner_role(current_user: CurrentUserDep) -> None:
+    if current_user.role != "owner":
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "update public.accounts set role = 'owner' where id = %s",
+                    (current_user.id,),
+                )
+
+
+def _get_host_trust_profile(account_id) -> dict:
+    with get_connection() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                select
+                    id as account_id,
+                    email,
+                    first_name,
+                    last_name,
+                    created_at as member_since
+                from public.accounts
+                where id = %s
+                """,
+                (account_id,),
+            )
+            account = cur.fetchone()
+            if account is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Host account not found",
+                )
+
+            cur.execute(
+                """
+                select
+                    contact_phone,
+                    emergency_contact_phone,
+                    property_type,
+                    ownership_status,
+                    gov_id_type,
+                    gov_id_last4,
+                    identity_confirmed,
+                    address_proof_confirmed,
+                    response_time_label,
+                    host_bio,
+                    is_resident_onsite,
+                    has_gated_entry,
+                    provides_qr_gate_check,
+                    no_key_handover,
+                    women_safe_well_lit,
+                    cctv_recording_available
+                from public.host_profiles
+                where account_id = %s
+                """,
+                (account_id,),
+            )
+            host_row = cur.fetchone()
+
+            cur.execute(
+                """
+                select
+                    count(*) filter (where g.is_open = true)::integer as active_spaces_count,
+                    coalesce(round(avg(g.score)::numeric, 1), 0)::float as average_rating
+                from public.garages g
+                where g.owner_id = %s
+                  and g.archived_at is null
+                """,
+                (account_id,),
+            )
+            space_stats = cur.fetchone() or {}
+
+            cur.execute(
+                """
+                select count(*)::integer as completed_bookings_count
+                from public.bookings b
+                join public.garages g on g.parking_id = b.parking_id
+                where g.owner_id = %s
+                  and b.status in ('checked_out', 'completed')
+                """,
+                (account_id,),
+            )
+            booking_stats = cur.fetchone() or {}
+
+    merged = {**default_host_profile_fields(), **(host_row or {})}
+    full_name = f"{account['first_name']} {account['last_name']}".strip()
+    trust = compute_host_trust(host_row, full_name=full_name)
+
+    return {
+        "account_id": account["account_id"],
+        "full_name": full_name,
+        "email": account["email"],
+        "member_since": account["member_since"],
+        "completed_bookings_count": booking_stats.get("completed_bookings_count", 0),
+        "active_spaces_count": space_stats.get("active_spaces_count", 0),
+        "average_rating": float(space_stats.get("average_rating") or 0.0),
+        **merged,
+        **trust,
+    }
 
 
 @router.get(
@@ -86,13 +222,7 @@ def get_me(
 def get_owner_dashboard(
     current_user: CurrentUserDep,
 ) -> dict:
-    if current_user.role != "owner":
-        with get_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "update public.accounts set role = 'owner' where id = %s",
-                    (current_user.id,),
-                )
+    _ensure_owner_role(current_user)
 
     today = date.today()
     week_start = (
@@ -114,6 +244,9 @@ def get_owner_dashboard(
                     g.hourly_rate,
                     g.score,
                     g.is_open,
+                    g.max_vehicle_size,
+                    g.driveway_length_ft,
+                    g.driveway_width_ft,
 
                     count(distinct b.id)
                         filter (
@@ -142,6 +275,7 @@ def get_owner_dashboard(
                 ) paid on true
 
                 where g.owner_id = %s
+                  and g.archived_at is null
 
                 group by
                     g.parking_id,
@@ -150,7 +284,10 @@ def get_owner_dashboard(
                     g.address,
                     g.hourly_rate,
                     g.score,
-                    g.is_open
+                    g.is_open,
+                    g.max_vehicle_size,
+                    g.driveway_length_ft,
+                    g.driveway_width_ft
 
                 order by
                     g.is_open desc,
@@ -221,8 +358,9 @@ def update_me(
     has_name = payload.full_name is not None
     has_plate = payload.license_plate is not None
     has_car = payload.car_model is not None
+    has_vehicle_size = payload.vehicle_size is not None
 
-    if not has_name and not has_plate and not has_car:
+    if not has_name and not has_plate and not has_car and not has_vehicle_size:
         return _get_profile(current_user.id)
 
     with get_connection() as conn:
@@ -253,7 +391,7 @@ def update_me(
                         detail="Profile not found",
                     )
 
-            if has_plate or has_car:
+            if has_plate or has_car or has_vehicle_size:
                 norm_plate = normalize_plate(payload.license_plate) if has_plate else None
                 if has_plate and (not norm_plate or len(norm_plate) < 4):
                     raise HTTPException(
@@ -262,7 +400,11 @@ def update_me(
                     )
 
                 cur.execute(
-                    "select license_plate, car_model from public.user_profiles where account_id = %s",
+                    """
+                    select license_plate, car_model, vehicle_size
+                    from public.user_profiles
+                    where account_id = %s
+                    """,
                     (current_user.id,),
                 )
                 existing = cur.fetchone()
@@ -271,6 +413,11 @@ def update_me(
                     payload.car_model.strip()
                     if has_car and payload.car_model
                     else (existing[1] if existing else "Passenger Car")
+                )
+                final_vehicle_size = (
+                    payload.vehicle_size
+                    if has_vehicle_size
+                    else (existing[2] if existing else "sedan")
                 )
 
                 if not final_plate:
@@ -281,13 +428,24 @@ def update_me(
 
                 cur.execute(
                     """
-                    insert into public.user_profiles (account_id, license_plate, car_model)
-                    values (%s, %s, %s)
+                    insert into public.user_profiles (
+                        account_id,
+                        license_plate,
+                        car_model,
+                        vehicle_size
+                    )
+                    values (%s, %s, %s, %s)
                     on conflict (account_id) do update
                         set license_plate = excluded.license_plate,
-                            car_model = excluded.car_model
+                            car_model = excluded.car_model,
+                            vehicle_size = excluded.vehicle_size
                     """,
-                    (current_user.id, final_plate, final_car),
+                    (
+                        current_user.id,
+                        final_plate,
+                        final_car,
+                        final_vehicle_size,
+                    ),
                 )
 
                 if norm_plate:
@@ -303,3 +461,129 @@ def update_me(
                     )
 
     return _get_profile(current_user.id)
+
+
+@router.get(
+    "/me/host-profile",
+    response_model=HostTrustProfileResponse,
+)
+def get_host_profile(
+    current_user: CurrentUserDep,
+) -> dict:
+    _ensure_owner_role(current_user)
+    return _get_host_trust_profile(current_user.id)
+
+
+@router.put(
+    "/me/host-profile",
+    response_model=HostTrustProfileResponse,
+)
+def update_host_profile(
+    payload: HostTrustProfileUpdate,
+    current_user: CurrentUserDep,
+) -> dict:
+    _ensure_owner_role(current_user)
+
+    try:
+        contact_phone = normalize_phone(payload.contact_phone)
+        emergency_contact_phone = normalize_phone(payload.emergency_contact_phone)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    gov_id_last4 = payload.gov_id_last4.upper().strip() if payload.gov_id_last4 else None
+    if payload.identity_confirmed and (not payload.gov_id_type or not gov_id_last4):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Select Government ID type and last 4 digits before confirming identity.",
+        )
+
+    host_bio = payload.host_bio.strip() if payload.host_bio else None
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            if payload.full_name is not None:
+                parts = payload.full_name.strip().split(maxsplit=1)
+                if len(parts) != 2:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail="Please provide both first and last name",
+                    )
+                cur.execute(
+                    """
+                    update public.accounts
+                    set first_name = %s, last_name = %s
+                    where id = %s
+                    """,
+                    (parts[0], parts[1], current_user.id),
+                )
+
+            cur.execute(
+                """
+                insert into public.host_profiles (
+                    account_id,
+                    contact_phone,
+                    emergency_contact_phone,
+                    property_type,
+                    ownership_status,
+                    gov_id_type,
+                    gov_id_last4,
+                    identity_confirmed,
+                    address_proof_confirmed,
+                    response_time_label,
+                    host_bio,
+                    is_resident_onsite,
+                    has_gated_entry,
+                    provides_qr_gate_check,
+                    no_key_handover,
+                    women_safe_well_lit,
+                    cctv_recording_available,
+                    updated_at
+                )
+                values (
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s, %s, %s, %s, now()
+                )
+                on conflict (account_id) do update
+                    set contact_phone = excluded.contact_phone,
+                        emergency_contact_phone = excluded.emergency_contact_phone,
+                        property_type = excluded.property_type,
+                        ownership_status = excluded.ownership_status,
+                        gov_id_type = excluded.gov_id_type,
+                        gov_id_last4 = excluded.gov_id_last4,
+                        identity_confirmed = excluded.identity_confirmed,
+                        address_proof_confirmed = excluded.address_proof_confirmed,
+                        response_time_label = excluded.response_time_label,
+                        host_bio = excluded.host_bio,
+                        is_resident_onsite = excluded.is_resident_onsite,
+                        has_gated_entry = excluded.has_gated_entry,
+                        provides_qr_gate_check = excluded.provides_qr_gate_check,
+                        no_key_handover = excluded.no_key_handover,
+                        women_safe_well_lit = excluded.women_safe_well_lit,
+                        cctv_recording_available = excluded.cctv_recording_available,
+                        updated_at = now()
+                """,
+                (
+                    current_user.id,
+                    contact_phone,
+                    emergency_contact_phone,
+                    payload.property_type,
+                    payload.ownership_status,
+                    payload.gov_id_type,
+                    gov_id_last4,
+                    payload.identity_confirmed,
+                    payload.address_proof_confirmed,
+                    payload.response_time_label,
+                    host_bio,
+                    payload.is_resident_onsite,
+                    payload.has_gated_entry,
+                    payload.provides_qr_gate_check,
+                    payload.no_key_handover,
+                    payload.women_safe_well_lit,
+                    payload.cctv_recording_available,
+                ),
+            )
+
+    return _get_host_trust_profile(current_user.id)

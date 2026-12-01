@@ -3,15 +3,19 @@ import { useLocation, useNavigate, useParams } from "react-router-dom"
 import {
   ArrowLeft,
   BadgeCheck,
+  Building2,
   CalendarDays,
   Camera,
   Car,
   ChevronDown,
   Clock,
+  FileCheck2,
   Heart,
+  KeyRound,
   Lightbulb,
   Loader2,
   MapPin,
+  Phone,
   ShieldCheck,
   Star,
   Warehouse,
@@ -24,6 +28,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Select } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { apiFetch, getAccessToken } from "@/lib/api"
 import {
@@ -33,7 +38,20 @@ import {
   getDefaultBookingDate,
   getDefaultTimeWindow,
 } from "@/lib/format"
+import {
+  OWNERSHIP_STATUS_OPTIONS,
+  PROPERTY_TYPE_OPTIONS,
+  getActiveSafetyCommitments,
+  getOptionLabel,
+} from "@/lib/hostTrust"
 import { PARKING_IMAGES } from "@/lib/parkingImages"
+import {
+  isVehicleSize,
+  VEHICLE_SIZE_OPTIONS,
+  vehicleFits,
+  vehicleSizeGuidance,
+  vehicleSizeLabel,
+} from "@/lib/vehicleSizes"
 import { cn } from "@/lib/utils"
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -55,6 +73,10 @@ export default function ParkingDetails() {
   const [startTime, setStartTime] = useState(defaultWindow.startTime)
   const [endTime, setEndTime] = useState(defaultWindow.endTime)
   const [vehiclePlate, setVehiclePlate] = useState("")
+  const [vehicleSize, setVehicleSize] = useState(() => {
+    const requestedSize = new URLSearchParams(location.search).get("vehicle_size")
+    return isVehicleSize(requestedSize) ? requestedSize : "sedan"
+  })
 
   useEffect(() => {
     let active = true
@@ -86,6 +108,16 @@ export default function ParkingDetails() {
             }
             if (active && profile?.license_plate) {
               setVehiclePlate(profile.license_plate)
+            }
+            if (active) {
+              const requestedSize = new URLSearchParams(location.search).get("vehicle_size")
+              setVehicleSize(
+                isVehicleSize(requestedSize)
+                  ? requestedSize
+                  : isVehicleSize(profile?.vehicle_size)
+                    ? profile.vehicle_size
+                    : "sedan"
+              )
             }
           } catch {
             // Non-blocking
@@ -164,6 +196,13 @@ export default function ParkingDetails() {
       return
     }
 
+    if (!vehicleFits(vehicleSize, parking?.max_vehicle_size || "sedan")) {
+      setError(
+        `This space fits up to ${vehicleSizeLabel(parking?.max_vehicle_size)}. Choose a smaller vehicle or another space.`
+      )
+      return
+    }
+
     try {
       setBooking(true)
       setError("")
@@ -177,13 +216,17 @@ export default function ParkingDetails() {
           start_time: `${startTime}:00`,
           end_time: `${endTime}:00`,
           expected_plate: cleanedPlate || null,
+          vehicle_size: vehicleSize,
         }),
       })
 
       if (cleanedPlate.length >= 4) {
         apiFetch("/users/me", {
           method: "PATCH",
-          body: JSON.stringify({ license_plate: cleanedPlate }),
+          body: JSON.stringify({
+            license_plate: cleanedPlate,
+            vehicle_size: vehicleSize,
+          }),
         }).catch(() => {})
       }
 
@@ -320,7 +363,7 @@ export default function ParkingDetails() {
                 </div>
 
                 {/* Spec Grid */}
-                <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
                   <SpecCell
                     icon={<Star className="h-4 w-4 fill-amber-400 text-amber-500" />}
                     label="Rating"
@@ -341,7 +384,17 @@ export default function ParkingDetails() {
                     label="Lighting"
                     value={parking.has_lighting ? "Well-lit" : "Daylight"}
                   />
+                  <SpecCell
+                    icon={<Car className="h-4 w-4 text-emerald-600" />}
+                    label="Fits up to"
+                    value={vehicleSizeLabel(parking.max_vehicle_size)}
+                  />
                 </div>
+                {(parking.driveway_length_ft || parking.driveway_width_ft) && (
+                  <p className="mt-2 text-xs text-slate-500">
+                    Driveway dimensions: {parking.driveway_length_ft || "—"} × {parking.driveway_width_ft || "—"} ft
+                  </p>
+                )}
 
                 {parking.description && (
                   <div className="mt-6 border-t border-slate-100 pt-5">
@@ -354,19 +407,104 @@ export default function ParkingDetails() {
                   </div>
                 )}
 
-                <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-5">
-                  <div>
-                    <p className="text-xs font-medium text-slate-500">Hosted by</p>
-                    <div className="mt-0.5 flex items-center gap-1.5">
-                      <span className="text-sm font-semibold text-slate-900">
-                        {parking.owner?.full_name || "ParkMitra Host"}
-                      </span>
-                      {parking.owner?.verified_owner && (
-                        <BadgeCheck className="h-4 w-4 text-emerald-600" />
-                      )}
+                <div className="mt-6 space-y-4 border-t border-slate-100 pt-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-medium text-slate-500">
+                        Hosted &amp; Verified by
+                      </p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-slate-900">
+                          {parking.owner?.full_name || "ParkMitra Host"}
+                        </span>
+                        {parking.owner?.verified_owner ? (
+                          <Badge variant="default" className="gap-1">
+                            <BadgeCheck className="h-3.5 w-3.5 text-emerald-600" />
+                            Verified Genuine Host
+                          </Badge>
+                        ) : (
+                          <Badge variant="warning">Profile Pending Verification</Badge>
+                        )}
+                      </div>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {getOptionLabel(
+                          OWNERSHIP_STATUS_OPTIONS,
+                          parking.owner?.ownership_status
+                        )}{" "}
+                        ·{" "}
+                        {getOptionLabel(
+                          PROPERTY_TYPE_OPTIONS,
+                          parking.owner?.property_type
+                        )}
+                        {parking.owner?.completed_bookings_count > 0 &&
+                          ` · ${parking.owner.completed_bookings_count} verified stays`}
+                        {parking.owner?.member_since &&
+                          ` · Member since ${formatDate(parking.owner.member_since, {
+                            month: "short",
+                            year: "numeric",
+                          })}`}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant={parking.owner?.verified_owner ? "default" : "secondary"}>
+                        Trust Score {parking.owner?.trust_score ?? 0}/100
+                      </Badge>
+                      <Badge variant="secondary" className="gap-1">
+                        <Clock className="h-3 w-3" />
+                        {parking.owner?.response_time_label || "Responds within 1 hr"}
+                      </Badge>
                     </div>
                   </div>
-                  <Badge variant="secondary">Responds within 1 hr</Badge>
+
+                  {/* Verification Proofs */}
+                  <div className="flex flex-wrap gap-2">
+                    {parking.owner?.gov_id_label && (
+                      <Badge variant="default" className="gap-1">
+                        <FileCheck2 className="h-3 w-3" />
+                        Gov ID: {parking.owner.gov_id_label}
+                      </Badge>
+                    )}
+                    {parking.owner?.address_proof_confirmed && (
+                      <Badge variant="info" className="gap-1">
+                        <Building2 className="h-3 w-3" />
+                        Property Ownership Confirmed
+                      </Badge>
+                    )}
+                    {parking.owner?.contact_phone_masked && (
+                      <Badge variant="outline" className="gap-1 font-mono">
+                        <Phone className="h-3 w-3 text-emerald-600" />
+                        Gate Phone: {parking.owner.contact_phone_masked}
+                      </Badge>
+                    )}
+                    {parking.owner?.emergency_support_available && (
+                      <Badge variant="outline" className="gap-1">
+                        <ShieldCheck className="h-3 w-3 text-emerald-600" />
+                        Backup Family Contact On File
+                      </Badge>
+                    )}
+                  </div>
+
+                  {parking.owner?.host_bio && (
+                    <p className="rounded-lg border border-slate-100 bg-slate-50/80 px-3.5 py-2.5 text-xs leading-5 text-slate-600">
+                      &ldquo;{parking.owner.host_bio}&rdquo;
+                    </p>
+                  )}
+
+                  {getActiveSafetyCommitments(parking.owner).length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {getActiveSafetyCommitments(parking.owner).map((item) => (
+                        <span
+                          key={item.key}
+                          title={item.description}
+                          className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50/60 px-2.5 py-1 text-[11px] font-medium text-emerald-800"
+                        >
+                          <KeyRound className="h-3 w-3 text-emerald-600" />
+                          {item.title}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -534,6 +672,33 @@ export default function ParkingDetails() {
                 </div>
 
                 <div className="space-y-1.5">
+                  <Label htmlFor="vehicle-size" className="text-xs font-medium text-slate-600">
+                    Vehicle size
+                  </Label>
+                  <Select
+                    id="vehicle-size"
+                    value={vehicleSize}
+                    onChange={(event) => setVehicleSize(event.target.value)}
+                  >
+                    {VEHICLE_SIZE_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                  {!vehicleFits(vehicleSize, parking.max_vehicle_size || "sedan") && (
+                    <p role="alert" className="text-[11px] font-medium text-red-600">
+                      This space is not rated for your selected vehicle size.
+                    </p>
+                  )}
+                  {vehicleFits(vehicleSize, parking.max_vehicle_size || "sedan") && (
+                    <p className="text-[11px] text-slate-400">
+                        {vehicleSizeGuidance(vehicleSize)}. This space fits up to {vehicleSizeLabel(parking.max_vehicle_size)}.
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
                   <Label htmlFor="vehicle-plate" className="text-xs font-medium text-slate-600">
                     <Car className="h-3.5 w-3.5 text-slate-400" />
                     Vehicle number plate
@@ -588,7 +753,7 @@ export default function ParkingDetails() {
 
                 <Button
                   size="lg"
-                  disabled={booking || !parking.is_open}
+                  disabled={booking || !parking.is_open || !vehicleFits(vehicleSize, parking.max_vehicle_size || "sedan")}
                   onClick={handleBooking}
                   aria-busy={booking}
                   className="w-full"

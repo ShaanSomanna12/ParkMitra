@@ -23,6 +23,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Select } from "@/components/ui/select"
 import {
   Table,
   TableBody,
@@ -41,6 +42,11 @@ import {
   statusBadgeVariant,
 } from "@/lib/format"
 import { supabase } from "@/lib/supabase"
+import {
+  VEHICLE_SIZE_OPTIONS,
+  vehicleSizeGuidance,
+  vehicleSizeLabel,
+} from "@/lib/vehicleSizes"
 
 export default function UserDashboard() {
   const navigate = useNavigate()
@@ -54,6 +60,7 @@ export default function UserDashboard() {
   const [vehicleOpen, setVehicleOpen] = useState(false)
   const [plateNumber, setPlateNumber] = useState("")
   const [carModel, setCarModel] = useState("")
+  const [vehicleSize, setVehicleSize] = useState("sedan")
   const [vehicleSaving, setVehicleSaving] = useState(false)
   const [vehicleMessage, setVehicleMessage] = useState("")
 
@@ -99,6 +106,7 @@ export default function UserDashboard() {
       if (profileData) {
         setPlateNumber(profileData.license_plate || "")
         setCarModel(profileData.car_model || "")
+        setVehicleSize(profileData.vehicle_size || "sedan")
       }
     } catch (err) {
       console.error("Dashboard error:", err)
@@ -153,10 +161,12 @@ export default function UserDashboard() {
         body: JSON.stringify({
           license_plate: cleaned,
           car_model: carModel.trim() || "Passenger Car",
+          vehicle_size: vehicleSize,
         }),
       })
       setPlateNumber(updated.license_plate || cleaned)
       setCarModel(updated.car_model || "")
+      setVehicleSize(updated.vehicle_size || "sedan")
       setVehicleOpen(false)
       setVehicleMessage("Vehicle profile saved for automated gate verification.")
       loadDashboard(true)
@@ -337,6 +347,9 @@ export default function UserDashboard() {
                             {upcomingBooking.expected_plate}
                           </span>
                         )}
+                        <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800">
+                          {vehicleSizeLabel(upcomingBooking.vehicle_size)}
+                        </span>
                       </div>
                       <h2 className="mt-1.5 text-lg font-semibold text-slate-900">
                         {upcomingBooking.parking_space?.parking_name}
@@ -528,13 +541,18 @@ export default function UserDashboard() {
                         </div>
                       </TableCell>
                       <TableCell>
-                        {item.expected_plate ? (
-                          <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
-                            {item.expected_plate}
+                        <div className="space-y-1">
+                          <span className="block text-xs font-medium text-slate-700">
+                            {vehicleSizeLabel(item.vehicle_size)}
                           </span>
-                        ) : (
-                          <span className="text-xs text-slate-400">Not set</span>
-                        )}
+                          {item.expected_plate ? (
+                            <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
+                              {item.expected_plate}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-400">Plate not set</span>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell>
                         <p className="font-medium text-slate-800">
@@ -678,6 +696,25 @@ export default function UserDashboard() {
               placeholder="e.g. Hyundai Creta"
               maxLength={80}
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="profile-vehicle-size">Vehicle size category</Label>
+            <Select
+              id="profile-vehicle-size"
+              value={vehicleSize}
+              onChange={(e) => setVehicleSize(e.target.value)}
+              required
+            >
+              {VEHICLE_SIZE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+            <p className="text-[11px] text-slate-500">
+              {vehicleSizeGuidance(vehicleSize)}
+            </p>
           </div>
 
           <div className="flex justify-end gap-2">

@@ -5,6 +5,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
+from models.vehicle import VehicleSize
+from services.host_trust import OwnershipStatus, PropertyType
+
 
 ParkingLocation = Literal[
     "Bengaluru",
@@ -54,6 +57,9 @@ class ParkingCreate(BaseModel):
     has_cctv: bool = False
     is_covered: bool = False
     is_open: bool = True
+    max_vehicle_size: VehicleSize = "sedan"
+    driveway_length_ft: Decimal | None = Field(default=None, gt=0, max_digits=6, decimal_places=2)
+    driveway_width_ft: Decimal | None = Field(default=None, gt=0, max_digits=6, decimal_places=2)
 
     availability: list[AvailabilityWindow] = Field(
         default_factory=list
@@ -103,6 +109,9 @@ class ParkingUpdate(BaseModel):
     has_cctv: bool | None = None
     is_covered: bool | None = None
     is_open: bool | None = None
+    max_vehicle_size: VehicleSize | None = None
+    driveway_length_ft: Decimal | None = Field(default=None, gt=0, max_digits=6, decimal_places=2)
+    driveway_width_ft: Decimal | None = Field(default=None, gt=0, max_digits=6, decimal_places=2)
 
     availability: list[AvailabilityWindow] | None = None
 
@@ -111,6 +120,24 @@ class OwnerSummary(BaseModel):
     id: UUID
     full_name: str
     verified_owner: bool = False
+    trust_score: int = 0
+    property_type: PropertyType = "independent_house"
+    ownership_status: OwnershipStatus = "homeowner"
+    gov_id_verified: bool = False
+    gov_id_label: str | None = None
+    address_proof_confirmed: bool = False
+    contact_phone_masked: str | None = None
+    emergency_support_available: bool = False
+    response_time_label: str = "Within 30 mins"
+    host_bio: str | None = None
+    is_resident_onsite: bool = True
+    has_gated_entry: bool = True
+    provides_qr_gate_check: bool = True
+    no_key_handover: bool = True
+    women_safe_well_lit: bool = True
+    cctv_recording_available: bool = False
+    completed_bookings_count: int = 0
+    member_since: datetime | None = None
 
 
 class ParkingResponse(BaseModel):
@@ -123,6 +150,9 @@ class ParkingResponse(BaseModel):
 
     hourly_rate: Decimal
     score: Decimal
+    max_vehicle_size: VehicleSize = "sedan"
+    driveway_length_ft: Decimal | None = None
+    driveway_width_ft: Decimal | None = None
 
     is_open: bool
 

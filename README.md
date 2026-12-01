@@ -122,7 +122,7 @@ Booking confirmed
 
 After a successful Stripe payment, ParkMitra issues a signed, expiring QR gate pass for the confirmed booking. A parking owner scans the pass from the owner dashboard; the backend verifies the signature, booking, owner, time window, and single-use check-in state. The owner can then capture the vehicle plate for OCR comparison with the driver's registered plate. Uncertain OCR results are sent for manual review.
 
-The owner console supports a live phone or laptop camera and photo capture fallback. To use live video, open the owner console on the camera device using a secure context (HTTPS, or localhost). Mobile browsers block camera streaming from an ordinary HTTP LAN address; a connected phone webcam app or the photo capture fallback can be used for a local HTTP demo.
+The owner console supports browser cameras, laptop webcam fallback, and phone IP-camera apps. For a local IP-camera demo, connect the phone and laptop to the same Wi-Fi, start an MJPEG stream in the phone app, select a checked-in booking, paste the app's HTTP stream URL into **Phone IP camera MJPEG URL**, then choose **Capture phone frame & verify**. The laptop backend fetches a JPEG frame and runs EasyOCR. The URL must use the phone's private IPv4 address, and the backend must be able to reach it; use the app's photo capture option if the Wi-Fi or phone blocks access.
 
 For deployments, configure `QR_JWT_SECRET` in `backend/.env` with a long random value. If omitted, the backend derives a signing key from a server-side secret (`SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY`, or `DATABASE_URL`); it never falls back to the public Supabase anon key or a hard-coded development key.
 
@@ -452,7 +452,9 @@ STRIPE_WEBHOOK_SECRET=your_stripe_webhook_secret
 
 `DATABASE_URL` is required for data-backed features. Stripe values are optional unless you use payments. Use test-mode Stripe keys during local development.
 
-Initialize a new database by running [`database/schema.sql`](database/schema.sql) in the Supabase SQL editor or against your PostgreSQL database. For an existing database, apply [`database/migrations/20261201_qr_and_plate_verification.sql`](database/migrations/20261201_qr_and_plate_verification.sql). To load the current demonstration listings, run [`database/seed.sql`](database/seed.sql) afterward.
+Initialize a new database by running [`database/schema.sql`](database/schema.sql) in the Supabase SQL editor or against your PostgreSQL database. For an existing database, apply [`database/migrations/20261201_qr_and_plate_verification.sql`](database/migrations/20261201_qr_and_plate_verification.sql) and [`database/migrations/20261201_archive_parking_spaces.sql`](database/migrations/20261201_archive_parking_spaces.sql). To load the current demonstration listings, run [`database/seed.sql`](database/seed.sql) afterward.
+
+Existing databases must also apply [`database/migrations/20261202_vehicle_size_fit.sql`](database/migrations/20261202_vehicle_size_fit.sql) before deploying the vehicle-size filters. Capacity tiers are ordered from two-wheeler through hatchback and sedan to SUV/MUV: a space rated for a tier can accommodate vehicles in that tier and every smaller tier. Hosts can optionally record driveway length and width in feet.
 
 #### 2. Start the backend
 

@@ -7,6 +7,7 @@ from psycopg.rows import dict_row
 
 from app.dependencies import CurrentUserDep, UserClientDep
 from models.booking import BookingCreate, BookingPlateUpdate, BookingResponse
+from models.vehicle import vehicle_fits
 from services.plate_ocr import normalize_plate
 
 
@@ -41,6 +42,7 @@ def _get_booking(
                 b.total_price,
                 b.status,
                 b.qr_nonce,
+                b.vehicle_size,
                 coalesce(b.expected_plate, up.license_plate) as expected_plate,
                 b.detected_plate,
                 b.plate_similarity,
@@ -109,6 +111,7 @@ def _get_booking(
         "email": row.pop("driver_email"),
         "license_plate": row.pop("driver_license_plate"),
         "car_model": row.pop("driver_car_model"),
+        "vehicle_size": row["vehicle_size"],
     }
 
     return row
@@ -146,9 +149,11 @@ def create_booking(
                 parking_id,
                 owner_id,
                 hourly_rate,
-                is_open
+                is_open,
+                max_vehicle_size
             from public.garages
             where parking_id = %s
+              and archived_at is null
             """,
             (parking_id,),
         )
@@ -171,6 +176,32 @@ def create_booking(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="You cannot book your own parking space.",
+            )
+
+        cur.execute(
+            """
+            select license_plate, vehicle_size
+            from public.user_profiles
+            where account_id = %s
+            """,
+            (current_user.id,),
+        )
+        profile_row = cur.fetchone()
+        vehicle_size = (
+            payload.vehicle_size
+            or (
+                profile_row["vehicle_size"]
+                if profile_row
+                else "sedan"
+            )
+        )
+        if not vehicle_fits(vehicle_size, garage["max_vehicle_size"]):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "This parking space cannot accommodate "
+                    f"a {vehicle_size.replace('_', ' ')}."
+                ),
             )
 
         # Check whether availability rules exist.
@@ -284,15 +315,6 @@ def create_booking(
 
         expected_plate = normalize_plate(payload.expected_plate)
         if not expected_plate:
-            cur.execute(
-                """
-                select license_plate
-                from public.user_profiles
-                where account_id = %s
-                """,
-                (current_user.id,),
-            )
-            profile_row = cur.fetchone()
             if profile_row:
                 expected_plate = normalize_plate(profile_row["license_plate"])
 
@@ -307,7 +329,8 @@ def create_booking(
                 total_price,
                 status,
                 qr_nonce,
-                expected_plate
+                expected_plate,
+                vehicle_size
             )
             values (
                 %s,
@@ -318,6 +341,7 @@ def create_booking(
                 %s,
                 'pending',
                 gen_random_uuid(),
+                %s,
                 %s
             )
             returning id
@@ -330,6 +354,7 @@ def create_booking(
                 payload.end_time,
                 total_price,
                 expected_plate,
+                vehicle_size,
             ),
         )
 
@@ -382,8 +407,13 @@ def update_booking_plate(
         car_model = (payload.car_model or "").strip() or "Passenger Car"
         cur.execute(
             """
-            insert into public.user_profiles (account_id, license_plate, car_model)
-            values (%s, %s, %s)
+            insert into public.user_profiles (
+                account_id,
+                license_plate,
+                car_model,
+                vehicle_size
+            )
+            values (%s, %s, %s, %s)
             on conflict (account_id) do update
                 set license_plate = excluded.license_plate,
                     car_model = case
@@ -391,7 +421,14 @@ def update_booking_plate(
                         else public.user_profiles.car_model
                     end
             """,
-            (current_user.id, normalized, car_model, payload.car_model, payload.car_model),
+            (
+                current_user.id,
+                normalized,
+                car_model,
+                booking["vehicle_size"],
+                payload.car_model,
+                payload.car_model,
+            ),
         )
 
     return _get_booking(client, booking_id)

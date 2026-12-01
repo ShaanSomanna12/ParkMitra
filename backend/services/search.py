@@ -7,6 +7,8 @@ from psycopg import Connection
 from psycopg.rows import dict_row
 
 from app.config import normalize_city
+from models.vehicle import VehicleSize, vehicle_fits
+from services.host_trust import build_public_owner_summary
 
 
 ACTIVE_BOOKING_STATUSES = (
@@ -28,9 +30,12 @@ def _hydrate_spaces(
         row["parking_id"]
         for row in rows
     ]
+    owner_ids = list({row["owner_id"] for row in rows})
 
     availability_by_space = defaultdict(list)
     review_count_by_space = defaultdict(int)
+    host_profile_by_owner: dict[UUID, dict[str, Any]] = {}
+    completed_by_owner: dict[UUID, int] = defaultdict(int)
 
     with conn.cursor(row_factory=dict_row) as cur:
 
@@ -82,6 +87,50 @@ def _hydrate_spaces(
                 review_row["parking_id"]
             ] = review_row["review_count"]
 
+        cur.execute(
+            """
+            select
+                account_id,
+                contact_phone,
+                emergency_contact_phone,
+                property_type,
+                ownership_status,
+                gov_id_type,
+                gov_id_last4,
+                identity_confirmed,
+                address_proof_confirmed,
+                response_time_label,
+                host_bio,
+                is_resident_onsite,
+                has_gated_entry,
+                provides_qr_gate_check,
+                no_key_handover,
+                women_safe_well_lit,
+                cctv_recording_available
+            from public.host_profiles
+            where account_id = any(%s)
+            """,
+            (owner_ids,),
+        )
+        for host_row in cur.fetchall():
+            host_profile_by_owner[host_row["account_id"]] = host_row
+
+        cur.execute(
+            """
+            select
+                g.owner_id,
+                count(*)::integer as completed_count
+            from public.bookings b
+            join public.garages g on g.parking_id = b.parking_id
+            where g.owner_id = any(%s)
+              and b.status in ('checked_out', 'completed')
+            group by g.owner_id
+            """,
+            (owner_ids,),
+        )
+        for stay_row in cur.fetchall():
+            completed_by_owner[stay_row["owner_id"]] = stay_row["completed_count"]
+
     hydrated = []
 
     for row in rows:
@@ -93,15 +142,19 @@ def _hydrate_spaces(
         owner_last_name = row.pop(
             "owner_last_name"
         )
+        owner_created_at = row.pop(
+            "owner_created_at",
+            None,
+        )
+        full_name = f"{owner_first_name} {owner_last_name}".strip()
 
-        row["owner"] = {
-            "id": row["owner_id"],
-            "full_name": (
-                f"{owner_first_name} "
-                f"{owner_last_name}"
-            ),
-            "verified_owner": False,
-        }
+        row["owner"] = build_public_owner_summary(
+            owner_id=row["owner_id"],
+            full_name=full_name,
+            member_since=owner_created_at,
+            profile_row=host_profile_by_owner.get(row["owner_id"]),
+            completed_bookings_count=completed_by_owner.get(row["owner_id"], 0),
+        )
 
         row["availability"] = (
             availability_by_space[parking_id]
@@ -124,7 +177,7 @@ def list_parking_spaces(
     limit: int = 50,
 ) -> list[dict[str, Any]]:
 
-    clauses = []
+    clauses = ["g.archived_at is null"]
     params: list[Any] = []
 
     if owner_id is not None:
@@ -160,6 +213,9 @@ def list_parking_spaces(
                 g.address,
                 g.hourly_rate,
                 g.score,
+                g.max_vehicle_size,
+                g.driveway_length_ft,
+                g.driveway_width_ft,
                 g.is_open,
                 g.latitude,
                 g.longitude,
@@ -169,7 +225,8 @@ def list_parking_spaces(
                 g.description,
                 g.created_at,
                 a.first_name as owner_first_name,
-                a.last_name as owner_last_name
+                a.last_name as owner_last_name,
+                a.created_at as owner_created_at
             from public.garages g
             join public.accounts a
                 on a.id = g.owner_id
@@ -204,6 +261,9 @@ def get_parking_space(
                 g.address,
                 g.hourly_rate,
                 g.score,
+                g.max_vehicle_size,
+                g.driveway_length_ft,
+                g.driveway_width_ft,
                 g.is_open,
                 g.latitude,
                 g.longitude,
@@ -213,11 +273,13 @@ def get_parking_space(
                 g.description,
                 g.created_at,
                 a.first_name as owner_first_name,
-                a.last_name as owner_last_name
+                a.last_name as owner_last_name,
+                a.created_at as owner_created_at
             from public.garages g
             join public.accounts a
                 on a.id = g.owner_id
             where g.parking_id = %s
+              and g.archived_at is null
             """,
             (
                 parking_id.upper().strip(),
@@ -378,6 +440,7 @@ def search_parking(
     booking_date: date,
     start_time: time,
     end_time: time,
+    vehicle_size: VehicleSize = "sedan",
     limit: int = 5,
 ) -> list[dict[str, Any]]:
 
@@ -395,7 +458,8 @@ def search_parking(
     candidates = [
         space
         for space in spaces
-        if _within_availability(
+        if vehicle_fits(vehicle_size, space["max_vehicle_size"])
+        and _within_availability(
             space,
             booking_date,
             start_time,

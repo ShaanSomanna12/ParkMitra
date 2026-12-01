@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
+from models.vehicle import VehicleSize
+
 
 BookingStatus = Literal[
     "pending",
@@ -27,6 +29,7 @@ class BookingCreate(BaseModel):
     start_time: time
     end_time: time
     expected_plate: str | None = Field(default=None, max_length=20)
+    vehicle_size: VehicleSize | None = None
 
     @model_validator(mode="after")
     def validate_times(self) -> "BookingCreate":
@@ -52,6 +55,7 @@ class BookingResponse(BaseModel):
     status: BookingStatus
     qr_nonce: UUID | None = None
     expected_plate: str | None = None
+    vehicle_size: VehicleSize = "sedan"
     detected_plate: str | None = None
     plate_similarity: float | None = None
     is_plate_verified: bool = False

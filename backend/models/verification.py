@@ -44,6 +44,10 @@ class ManualPlateDecisionRequest(BaseModel):
     notes: str | None = Field(default=None, max_length=500)
 
 
+class PlateStreamVerifyRequest(BaseModel):
+    stream_url: str = Field(min_length=8, max_length=2048)
+
+
 class VerificationLogResponse(BaseModel):
     id: int
     booking_id: UUID

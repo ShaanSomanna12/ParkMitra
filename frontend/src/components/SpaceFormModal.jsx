@@ -17,6 +17,7 @@ import { Select } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { apiFetch } from "@/lib/api"
 import { KARNATAKA_CITIES } from "@/lib/cities"
+import { VEHICLE_SIZE_OPTIONS, vehicleSizeGuidance } from "@/lib/vehicleSizes"
 
 const INITIAL_FORM = {
   parking_name: "",
@@ -30,6 +31,9 @@ const INITIAL_FORM = {
   has_cctv: false,
   is_covered: false,
   is_open: true,
+  max_vehicle_size: "sedan",
+  driveway_length_ft: "",
+  driveway_width_ft: "",
 }
 
 export default function SpaceFormModal({ space, onClose, onSaved }) {
@@ -51,6 +55,9 @@ export default function SpaceFormModal({ space, onClose, onSaved }) {
         has_cctv: !!space.has_cctv,
         is_covered: !!space.is_covered,
         is_open: space.is_open !== undefined ? !!space.is_open : true,
+        max_vehicle_size: space.max_vehicle_size || "sedan",
+        driveway_length_ft: space.driveway_length_ft ?? "",
+        driveway_width_ft: space.driveway_width_ft ?? "",
       }
     }
     return { ...INITIAL_FORM }
@@ -112,6 +119,10 @@ export default function SpaceFormModal({ space, onClose, onSaved }) {
       hourly_rate: parseFloat(form.hourly_rate),
       latitude,
       longitude,
+      driveway_length_ft:
+        form.driveway_length_ft === "" ? null : Number(form.driveway_length_ft),
+      driveway_width_ft:
+        form.driveway_width_ft === "" ? null : Number(form.driveway_width_ft),
     }
 
     try {
@@ -228,6 +239,57 @@ export default function SpaceFormModal({ space, onClose, onSaved }) {
                     className="pl-7 font-mono"
                   />
                 </div>
+              </div>
+
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="max_vehicle_size" className="text-xs font-medium text-slate-700">
+                  Largest vehicle this space safely fits
+                </Label>
+                <Select
+                  id="max_vehicle_size"
+                  value={form.max_vehicle_size}
+                  onChange={(e) => updateField("max_vehicle_size", e.target.value)}
+                  required
+                >
+                  {VEHICLE_SIZE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+                <p className="text-[11px] text-slate-500">
+                  {vehicleSizeGuidance(form.max_vehicle_size)}. Larger categories include smaller ones; consider gate clearance and turning space.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="driveway_length_ft" className="text-xs font-medium text-slate-700">
+                  Driveway length (ft, optional)
+                </Label>
+                <Input
+                  id="driveway_length_ft"
+                  type="number"
+                  value={form.driveway_length_ft}
+                  onChange={(e) => updateField("driveway_length_ft", e.target.value)}
+                  min="0.1"
+                  step="0.1"
+                  placeholder="e.g. 16"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="driveway_width_ft" className="text-xs font-medium text-slate-700">
+                  Driveway width (ft, optional)
+                </Label>
+                <Input
+                  id="driveway_width_ft"
+                  type="number"
+                  value={form.driveway_width_ft}
+                  onChange={(e) => updateField("driveway_width_ft", e.target.value)}
+                  min="0.1"
+                  step="0.1"
+                  placeholder="e.g. 8"
+                />
               </div>
             </div>
 

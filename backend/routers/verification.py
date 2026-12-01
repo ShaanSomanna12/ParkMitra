@@ -11,12 +11,18 @@ from models.verification import (
     ManualPlateDecisionRequest,
     OwnerVerificationDashboardResponse,
     PlateVerifyResponse,
+    PlateStreamVerifyRequest,
     QRCheckInRequest,
     QRCheckInResponse,
     QRCodeResponse,
 )
 from routers.bookings import _get_booking
-from services.plate_ocr import normalize_plate, verify_plate_image
+from services.camera_stream import CameraStreamError, fetch_mjpeg_frame
+from services.plate_ocr import (
+    PlateVerificationResult,
+    normalize_plate,
+    verify_plate_image,
+)
 from services.qr_service import (
     render_qr_png_data_url,
     sign_booking_qr_token,
@@ -78,6 +84,61 @@ def _require_owned_booking(client, booking_id: UUID, owner_id: UUID) -> dict:
             detail="You do not own the parking space for this booking.",
         )
     return booking
+
+
+def _persist_plate_verification(
+    client,
+    *,
+    booking_id: UUID,
+    owner_id: UUID,
+    result: PlateVerificationResult,
+) -> PlateVerifyResponse:
+    with client.cursor() as cur:
+        cur.execute(
+            """
+            update public.bookings
+            set
+                detected_plate = %s,
+                plate_similarity = %s,
+                is_plate_verified = %s
+            where id = %s
+            """,
+            (
+                result.detected_plate,
+                result.similarity,
+                result.is_plate_verified,
+                booking_id,
+            ),
+        )
+
+    if result.verdict == "auto_verified":
+        log_event = "plate_verified"
+    elif result.verdict == "unreadable":
+        log_event = "plate_unreadable"
+    else:
+        log_event = "plate_mismatch"
+    _insert_verification_log(
+        client,
+        booking_id=booking_id,
+        owner_id=owner_id,
+        event_type=log_event,
+        detected_plate=result.detected_plate,
+        expected_plate=result.expected_plate,
+        similarity=result.similarity,
+        notes=f"{result.verdict_label}. Raw OCR: '{result.raw_ocr_text or 'none'}'.",
+    )
+
+    return PlateVerifyResponse(
+        booking_id=booking_id,
+        expected_plate=result.expected_plate,
+        detected_plate=result.detected_plate,
+        raw_ocr_text=result.raw_ocr_text,
+        similarity=result.similarity,
+        verdict=result.verdict,
+        verdict_label=result.verdict_label,
+        is_plate_verified=result.is_plate_verified,
+        booking=_get_booking(client, booking_id),
+    )
 
 
 @router.get(
@@ -381,52 +442,56 @@ async def verify_booking_vehicle_plate(
             detail=str(exc),
         ) from exc
 
-    with client.cursor() as cur:
-        cur.execute(
-            """
-            update public.bookings
-            set
-                detected_plate = %s,
-                plate_similarity = %s,
-                is_plate_verified = %s
-            where id = %s
-            """,
-            (
-                result.detected_plate,
-                result.similarity,
-                result.is_plate_verified,
-                booking_id,
-            ),
-        )
-
-    if result.verdict == "auto_verified":
-        log_event = "plate_verified"
-    elif result.verdict == "unreadable":
-        log_event = "plate_unreadable"
-    else:
-        log_event = "plate_mismatch"
-    _insert_verification_log(
+    return _persist_plate_verification(
         client,
         booking_id=booking_id,
         owner_id=owner.id,
-        event_type=log_event,
-        detected_plate=result.detected_plate,
-        expected_plate=result.expected_plate,
-        similarity=result.similarity,
-        notes=f"{result.verdict_label}. Raw OCR: '{result.raw_ocr_text or 'none'}'.",
+        result=result,
     )
 
-    updated_booking = _get_booking(client, booking_id)
-    return PlateVerifyResponse(
+
+@router.post(
+    "/owner/verification/{booking_id}/plate-check-stream",
+    response_model=PlateVerifyResponse,
+)
+def verify_booking_vehicle_stream(
+    booking_id: UUID,
+    payload: PlateStreamVerifyRequest,
+    owner: OwnerDep,
+    client: UserClientDep,
+) -> PlateVerifyResponse:
+    booking = _require_owned_booking(client, booking_id, owner.id)
+
+    if booking["status"] != "checked_in":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Vehicle plate verification is only available for checked-in bookings. "
+                f"Current status: '{booking['status']}'."
+            ),
+        )
+
+    try:
+        image_bytes = fetch_mjpeg_frame(payload.stream_url)
+    except CameraStreamError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=str(exc),
+        ) from exc
+
+    try:
+        result = verify_plate_image(image_bytes, booking.get("expected_plate"))
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    return _persist_plate_verification(
+        client,
         booking_id=booking_id,
-        expected_plate=result.expected_plate,
-        detected_plate=result.detected_plate,
-        raw_ocr_text=result.raw_ocr_text,
-        similarity=result.similarity,
-        verdict=result.verdict,
-        verdict_label=result.verdict_label,
-        is_plate_verified=result.is_plate_verified,
-        booking=updated_booking,
+        owner_id=owner.id,
+        result=result,
     )
 
 

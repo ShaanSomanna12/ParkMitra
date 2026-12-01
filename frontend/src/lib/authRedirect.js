@@ -1,4 +1,5 @@
 const REDIRECT_STORAGE_KEY = "parkmitra_post_login_redirect"
+const AUTH_ROLE_STORAGE_KEY = "parkmitra_requested_auth_role"
 
 export function isValidRedirectPath(path) {
   if (typeof path !== "string") return false
@@ -26,6 +27,21 @@ export function consumePendingRedirect() {
 
 export function clearPendingRedirect() {
   sessionStorage.removeItem(REDIRECT_STORAGE_KEY)
+  sessionStorage.removeItem(AUTH_ROLE_STORAGE_KEY)
+}
+
+export function saveRequestedAuthRole(role) {
+  if (role === "owner" || role === "user") {
+    sessionStorage.setItem(AUTH_ROLE_STORAGE_KEY, role)
+  } else {
+    sessionStorage.removeItem(AUTH_ROLE_STORAGE_KEY)
+  }
+}
+
+export function consumeRequestedAuthRole() {
+  const stored = sessionStorage.getItem(AUTH_ROLE_STORAGE_KEY)
+  sessionStorage.removeItem(AUTH_ROLE_STORAGE_KEY)
+  return stored === "owner" || stored === "user" ? stored : null
 }
 
 export function getAuthNoticeForIntent(intent) {
@@ -48,6 +64,13 @@ export function resolvePostLoginRoute({
       candidateRedirect.startsWith("/owner")
       ? candidateRedirect
       : "/owner"
+  }
+
+  if (requestedMode === "user") {
+    return isValidRedirectPath(candidateRedirect) &&
+      !candidateRedirect.startsWith("/owner")
+      ? candidateRedirect
+      : "/home"
   }
 
   if (isValidRedirectPath(candidateRedirect)) {
