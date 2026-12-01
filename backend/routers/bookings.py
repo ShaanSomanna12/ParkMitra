@@ -94,12 +94,6 @@ def create_booking(
     client: UserClientDep,
 ) -> dict:
 
-    if current_user.role != "user":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User account required",
-        )
-
     parking_id = payload.parking_id.upper().strip()
 
     with client.cursor(row_factory=dict_row) as cur:
@@ -140,6 +134,12 @@ def create_booking(
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Parking space is currently unavailable",
+            )
+
+        if garage["owner_id"] == current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="You cannot book your own parking space.",
             )
 
         # Check whether availability rules exist.

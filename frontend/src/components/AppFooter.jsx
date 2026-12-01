@@ -1,17 +1,12 @@
-import { Link } from "react-router-dom"
+import { Link, useLocation } from "react-router-dom"
 
 import BrandLogo from "@/components/BrandLogo"
 
 export default function AppFooter() {
-  const isOwner = (() => {
-    try {
-      return JSON.parse(localStorage.getItem("user"))?.role === "owner"
-    } catch {
-      return false
-    }
-  })()
+  const location = useLocation()
+  const isHostMode = location.pathname.startsWith("/owner")
 
-  const links = isOwner
+  const links = isHostMode
     ? [
         { label: "Dashboard", to: "/owner" },
         { label: "My Spaces", to: "/owner#spaces" },

@@ -1,7 +1,9 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import {
   Building2,
+  Eye,
+  EyeOff,
   Loader2,
   Lock,
   Mail,
@@ -110,10 +112,63 @@ function LoginForm() {
 
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
 
   const [loading, setLoading] = useState(false)
   const [loginMode, setLoginMode] = useState(null)
   const [error, setError] = useState("")
+
+  useEffect(() => {
+    let auth
+    try {
+      auth = requireSupabase()
+    } catch {
+      return
+    }
+
+    const { data: authListener } = auth.auth.onAuthStateChange(
+      async (event, session) => {
+        if (event === "SIGNED_IN" && session?.access_token) {
+          try {
+            setLoading(true)
+            const profile = await fetchCurrentProfile(session.access_token)
+            saveCurrentProfile(session.access_token, profile)
+            navigate(profile.role === "owner" ? "/owner" : "/home")
+          } catch (err) {
+            console.error("Google profile sync error:", err)
+            setError(err?.message || "Could not load Google account profile.")
+          } finally {
+            setLoading(false)
+          }
+        }
+      }
+    )
+
+    return () => {
+      authListener?.subscription?.unsubscribe()
+    }
+  }, [navigate])
+
+  async function handleGoogleSignIn() {
+    try {
+      setLoading(true)
+      setError("")
+      const auth = requireSupabase()
+      const { error: oauthError } = await auth.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/`,
+        },
+      })
+      if (oauthError) throw oauthError
+    } catch (err) {
+      console.error("Google sign-in error:", err)
+      setError(
+        err?.message || "Google sign-in could not be started."
+      )
+      setLoading(false)
+    }
+  }
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -148,16 +203,9 @@ function LoginForm() {
         data.session.access_token
       )
 
-      if (requestedMode === "owner" && profile.role !== "owner") {
-        await auth.auth.signOut()
-        throw new Error(
-          "This account is not registered as a parking owner."
-        )
-      }
-
       saveCurrentProfile(data.session.access_token, profile)
 
-      navigate(profile.role === "owner" ? "/owner" : "/home")
+      navigate(requestedMode === "owner" || profile.role === "owner" ? "/owner" : "/home")
     } catch (err) {
       console.error("Login error:", err)
       if (auth) {
@@ -251,7 +299,7 @@ function LoginForm() {
 
             <Input
               id="password"
-              type="password"
+              type={showPassword ? "text" : "password"}
               value={password}
               onChange={(event) =>
                 setPassword(event.target.value)
@@ -265,12 +313,32 @@ function LoginForm() {
                 border-slate-200
                 bg-slate-50
                 pl-12
+                pr-12
                 text-base
                 text-slate-900
                 shadow-none
                 focus-visible:ring-emerald-500
               "
             />
+
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="
+                absolute right-4 top-1/2
+                -translate-y-1/2
+                text-slate-400
+                hover:text-slate-600
+                focus:outline-none
+              "
+            >
+              {showPassword ? (
+                <EyeOff className="h-5 w-5" />
+              ) : (
+                <Eye className="h-5 w-5" />
+              )}
+            </button>
           </div>
         </div>
 
@@ -373,7 +441,9 @@ function LoginForm() {
         <Button
           type="button"
           variant="outline"
-          className="h-[52px] gap-2 rounded-xl font-semibold"
+          onClick={handleGoogleSignIn}
+          disabled={loading}
+          className="h-[52px] gap-2 rounded-xl font-semibold hover:bg-slate-50 cursor-pointer"
         >
           <GoogleIcon />
           Google

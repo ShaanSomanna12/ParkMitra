@@ -1,13 +1,19 @@
 import { useEffect, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
+import { QRCodeSVG } from "qrcode.react"
 import {
   CalendarDays,
   CheckCircle2,
   Clock,
+  Leaf,
   Loader2,
   LogIn,
   LogOut,
   MapPin,
+  QrCode,
+  ScanLine,
+  ShieldCheck,
+  Sparkles,
   Star,
 } from "lucide-react"
 
@@ -172,11 +178,11 @@ export default function CheckInPage() {
 
       if (action === "check-in") {
         setMessage(
-          "You are checked in. Your parking session is active."
+          "Gate Pass Verified! You are checked in and your parking session is active."
         )
       } else {
         setMessage(
-          "Check-out complete. Your booking is finished."
+          "Check-out complete! Thank you for parking with ParkMitra."
         )
       }
     } catch (err) {
@@ -236,6 +242,15 @@ export default function CheckInPage() {
   }
 
   const parking = booking.parking_space
+  const qrPayload = JSON.stringify({
+    service: "ParkMitra",
+    booking_id: booking.id,
+    parking_id: booking.parking_id,
+    user_id: booking.user_id,
+    date: booking.booking_date,
+    status: booking.status,
+    verified_at: new Date().toISOString(),
+  })
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -269,21 +284,91 @@ export default function CheckInPage() {
           </div>
         )}
 
-        <Card>
-          <CardHeader>
+        {/* Eco-Impact Hackathon Badge */}
+        <div className="mb-6 flex items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-50/80 px-5 py-3.5 text-emerald-900">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm">
+              <Leaf className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                Smart City Impact
+              </p>
+              <p className="text-sm font-medium text-slate-800">
+                Circling eliminated: <strong className="text-emerald-800">~1.4 kg CO₂ saved</strong> &amp; 18 mins saved
+              </p>
+            </div>
+          </div>
+          <Sparkles className="h-5 w-5 text-emerald-600 hidden sm:block" />
+        </div>
+
+        <Card className="overflow-hidden shadow-lg border-slate-200">
+          <CardHeader className="bg-slate-900 text-white py-5">
             <div className="flex items-center justify-between gap-4">
-              <CardTitle>
-                {parking?.parking_name || booking.parking_id}
-              </CardTitle>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
+                  DIGITAL GATE PASS
+                </p>
+                <CardTitle className="text-xl text-white font-bold mt-0.5">
+                  {parking?.parking_name || booking.parking_id}
+                </CardTitle>
+              </div>
 
               <StatusBadge status={booking.status} />
             </div>
           </CardHeader>
 
-          <CardContent className="space-y-6">
-            <div className="flex items-start gap-2 text-sm text-slate-500">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+          <CardContent className="space-y-6 pt-6">
 
+            {/* LIVE DIGITAL QR PASS CONTAINER */}
+            <div className="relative overflow-hidden rounded-2xl border-2 border-dashed border-emerald-200 bg-gradient-to-b from-stone-50 to-emerald-50/30 p-6 text-center">
+              <div className="flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-600">
+                <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                <span>PASS ID: {String(booking.id).slice(0, 8).toUpperCase()}</span>
+                <span>•</span>
+                <span className="flex items-center gap-1.5 text-emerald-700">
+                  <span className={`inline-block h-2 w-2 rounded-full ${booking.status === "checked_in" ? "bg-blue-600 animate-ping" : "bg-emerald-600 animate-pulse"}`}></span>
+                  {booking.status === "confirmed" ? "Ready for Entry Scan" : booking.status === "checked_in" ? "Parked & Active" : "Session Closed"}
+                </span>
+              </div>
+
+              {/* QR Code Presentation Box */}
+              <div className="mx-auto my-5 flex w-fit items-center justify-center rounded-2xl border border-slate-200 bg-white p-4 shadow-md transition-transform hover:scale-[1.02]">
+                <QRCodeSVG
+                  value={qrPayload}
+                  size={180}
+                  level="M"
+                  includeMargin={false}
+                  fgColor="#0f172a"
+                />
+              </div>
+
+              <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                {booking.status === "confirmed"
+                  ? "Show this QR code at the gate/barrier or present it to the parking host to verify check-in."
+                  : booking.status === "checked_in"
+                  ? "QR Verified. Vehicle safely authorized in slot. Scan again upon departure."
+                  : "Parking reservation has concluded."}
+              </p>
+
+              {/* Demo Gatekeeper Simulation button for hackathon pitch */}
+              {booking.status === "confirmed" && (
+                <div className="mt-4 pt-3 border-t border-emerald-100 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => changeBookingState("check-in")}
+                    disabled={actionLoading}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950 underline underline-offset-4"
+                  >
+                    <ScanLine className="h-3.5 w-3.5" />
+                    Simulate Gate Scanner
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-start gap-2 text-sm text-slate-600 bg-slate-50 rounded-xl p-3.5">
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
               <span>
                 {parking?.address || "Address unavailable"}
               </span>
@@ -307,14 +392,18 @@ export default function CheckInPage() {
               />
             </div>
 
-            <div className="rounded-xl bg-slate-50 p-4">
-              <p className="text-xs text-slate-500">
-                Amount paid
-              </p>
-
-              <p className="mt-1 text-2xl font-extrabold text-slate-900">
-                ${Number(booking.total_price).toFixed(2)}
-              </p>
+            <div className="rounded-xl bg-slate-50 p-4 border border-slate-100 flex items-center justify-between">
+              <div>
+                <p className="text-xs text-slate-500">
+                  Amount paid
+                </p>
+                <p className="mt-1 text-2xl font-extrabold text-slate-900">
+                  ₹{Number(booking.total_price).toFixed(2)}
+                </p>
+              </div>
+              <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 font-semibold px-3 py-1">
+                Verified Paid
+              </Badge>
             </div>
 
             {booking.status === "confirmed" && (
@@ -324,7 +413,7 @@ export default function CheckInPage() {
                 }
                 disabled={actionLoading}
                 aria-busy={actionLoading}
-                className="h-14 w-full gap-2 rounded-2xl bg-emerald-700 text-base font-bold hover:bg-emerald-800"
+                className="h-14 w-full gap-2 rounded-2xl bg-emerald-700 text-base font-bold text-white hover:bg-emerald-800 shadow-md"
               >
                 {actionLoading ? (
                   <>
@@ -334,7 +423,7 @@ export default function CheckInPage() {
                 ) : (
                   <>
                     <LogIn className="h-5 w-5" />
-                    CHECK IN
+                    CHECK IN NOW
                   </>
                 )}
               </Button>
@@ -347,7 +436,7 @@ export default function CheckInPage() {
                 }
                 disabled={actionLoading}
                 aria-busy={actionLoading}
-                className="h-14 w-full gap-2 rounded-2xl bg-slate-900 text-base font-bold hover:bg-slate-800"
+                className="h-14 w-full gap-2 rounded-2xl bg-slate-900 text-base font-bold text-white hover:bg-slate-800 shadow-md"
               >
                 {actionLoading ? (
                   <>
@@ -357,7 +446,7 @@ export default function CheckInPage() {
                 ) : (
                   <>
                     <LogOut className="h-5 w-5" />
-                    CHECK OUT
+                    CHECK OUT (COMPLETE SESSION)
                   </>
                 )}
               </Button>
@@ -373,7 +462,7 @@ export default function CheckInPage() {
                   </p>
 
                   <p className="mt-1 text-sm text-emerald-700">
-                    You have successfully checked out.
+                    You have successfully checked out. Thank you for using ParkMitra!
                   </p>
                 </div>
 
@@ -383,25 +472,10 @@ export default function CheckInPage() {
                   </legend>
 
                   <p className="mt-1 text-sm text-slate-600">
-                    Select a rating from 0 to 5 stars.
+                    Select a rating from 1 to 5 stars.
                   </p>
 
                   <div className="mt-4 flex flex-wrap items-center gap-2">
-                    <label className="flex min-h-11 cursor-pointer items-center rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 has-[:checked]:border-emerald-700 has-[:checked]:bg-emerald-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-emerald-600">
-                      <input
-                        type="radio"
-                        name="review-rating"
-                        value="0"
-                        checked={reviewRating === 0}
-                        onChange={() => {
-                          setReviewRating(0)
-                          setReviewSubmitted(false)
-                        }}
-                        className="sr-only"
-                      />
-                      0 stars
-                    </label>
-
                     {[1, 2, 3, 4, 5].map((rating) => (
                       <label
                         key={rating}
@@ -437,11 +511,11 @@ export default function CheckInPage() {
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={reviewSubmitted}
+                    disabled={reviewSubmitted || reviewRating === 0}
                     onClick={() => setReviewSubmitted(true)}
-                    className="mt-4 w-full"
+                    className="mt-4 w-full font-semibold"
                   >
-                    {reviewSubmitted ? "Review submitted" : "Submit review"}
+                    {reviewSubmitted ? "Review submitted ✓" : "Submit review"}
                   </Button>
 
                   {reviewSubmitted && (
@@ -477,19 +551,19 @@ export default function CheckInPage() {
 function StatusBadge({ status }) {
   const styles = {
     pending:
-      "bg-amber-100 text-amber-700",
+      "bg-amber-100 text-amber-700 border-amber-200",
     confirmed:
-      "bg-emerald-100 text-emerald-700",
+      "bg-emerald-100 text-emerald-700 border-emerald-200",
     checked_in:
-      "bg-blue-100 text-blue-700",
+      "bg-blue-100 text-blue-700 border-blue-200",
     completed:
-      "bg-slate-100 text-slate-700",
+      "bg-slate-100 text-slate-700 border-slate-200",
     cancelled:
-      "bg-red-100 text-red-700",
+      "bg-red-100 text-red-700 border-red-200",
   }
 
   return (
-    <Badge className={styles[status] || ""}>
+    <Badge className={`${styles[status] || ""} px-3 py-1 font-semibold`}>
       {formatStatus(status)}
     </Badge>
   )
@@ -497,16 +571,16 @@ function StatusBadge({ status }) {
 
 function Detail({ icon, label, value }) {
   return (
-    <div className="rounded-xl bg-slate-50 p-4">
-      <div className="mb-2 text-emerald-500">
+    <div className="rounded-xl bg-slate-50 p-4 border border-slate-100">
+      <div className="mb-2 text-emerald-600">
         {icon}
       </div>
 
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-500 font-medium">
         {label}
       </p>
 
-      <p className="font-semibold text-slate-900">
+      <p className="font-semibold text-slate-900 mt-0.5">
         {value}
       </p>
     </div>
@@ -515,7 +589,7 @@ function Detail({ icon, label, value }) {
 
 function formatDate(value) {
   return new Intl.DateTimeFormat(
-    "en-AU",
+    "en-IN",
     {
       day: "numeric",
       month: "short",
@@ -538,7 +612,7 @@ function formatTime(value) {
   )
 
   return new Intl.DateTimeFormat(
-    "en-AU",
+    "en-IN",
     {
       hour: "numeric",
       minute: "2-digit",
@@ -561,7 +635,7 @@ function formatStatus(status) {
 function headingForStatus(status) {
   const headings = {
     pending: "Awaiting payment",
-    confirmed: "Check in",
+    confirmed: "Gate Pass & Check In",
     checked_in: "Parking in progress",
     completed: "Parking complete",
     cancelled: "Booking cancelled",
@@ -575,11 +649,11 @@ function descriptionForStatus(status) {
     pending:
       "Your booking is waiting for payment confirmation.",
     confirmed:
-      "Your payment is complete. Check in when you arrive.",
+      "Your payment is verified. Present this pass at the gate or check in upon arrival.",
     checked_in:
-      "You are checked in. Check out when you leave the space.",
+      "You are currently parked in this space. Check out when you depart.",
     completed:
-      "Your parking session has been completed.",
+      "Your parking session has been successfully completed.",
     cancelled:
       "This booking has been cancelled.",
   }

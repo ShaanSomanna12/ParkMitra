@@ -19,7 +19,7 @@ from services.supabase import get_connection
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def _supabase_user_id(access_token: str) -> UUID:
+def _supabase_user_info(access_token: str) -> tuple[UUID, dict]:
     settings = get_settings()
     if not settings.supabase_configured:
         raise HTTPException(
@@ -58,7 +58,8 @@ def _supabase_user_id(access_token: str) -> UUID:
         )
 
     try:
-        return UUID(response.json()["id"])
+        user_data = response.json()
+        return UUID(user_data["id"]), user_data
     except (ValueError, KeyError, TypeError) as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -66,7 +67,7 @@ def _supabase_user_id(access_token: str) -> UUID:
         ) from exc
 
 
-def _get_supabase_account(auth_user_id: UUID) -> tuple:
+def _get_supabase_account(auth_user_id: UUID, user_info: dict | None = None) -> tuple:
     try:
         with get_connection() as conn:
             with conn.cursor() as cur:
@@ -84,12 +85,55 @@ def _get_supabase_account(auth_user_id: UUID) -> tuple:
                     (auth_user_id,),
                 )
                 account = cur.fetchone()
+
+                # If no direct match by auth_user_id, try matching by email or auto-provision
+                if account is None and user_info:
+                    email = user_info.get("email", "").lower().strip()
+                    metadata = user_info.get("user_metadata", {})
+                    full_name = metadata.get("full_name") or metadata.get("name") or (email.split("@")[0] if email else "User")
+                    parts = full_name.strip().split(maxsplit=1)
+                    first_name = parts[0] if parts else "User"
+                    last_name = parts[1] if len(parts) > 1 else "Member"
+
+                    cur.execute(
+                        """
+                        select
+                            id,
+                            email,
+                            role,
+                            first_name,
+                            last_name
+                        from public.accounts
+                        where email = %s
+                        """,
+                        (email,),
+                    )
+                    existing = cur.fetchone()
+                    if existing:
+                        cur.execute(
+                            "update public.accounts set auth_user_id = %s where id = %s",
+                            (auth_user_id, existing[0]),
+                        )
+                        account = existing
+                    else:
+                        cur.execute(
+                            """
+                            insert into public.accounts (
+                                auth_user_id, email, first_name, last_name, role, password_hash
+                            )
+                            values (%s, %s, %s, %s, 'user', %s)
+                            returning id, email, role, first_name, last_name
+                            """,
+                            (auth_user_id, email, first_name, last_name, "0" * 64),
+                        )
+                        account = cur.fetchone()
+
     except UndefinedColumn as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(
                 "Supabase account migration is not applied. "
-                "Add the auth_user_id column and Auth user trigger."
+                "Add the auth_user_id column."
             ),
         ) from exc
 
@@ -97,8 +141,7 @@ def _get_supabase_account(auth_user_id: UUID) -> tuple:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=(
-                "This Supabase user is not linked to a ParkMitra account. "
-                "Check the Auth user trigger and email confirmation."
+                "This Supabase user is not linked to a ParkMitra account."
             ),
         )
 
@@ -134,8 +177,8 @@ def get_current_user(
     try:
         session_token = UUID(credentials.credentials)
     except ValueError:
-        supabase_user_id = _supabase_user_id(credentials.credentials)
-        account = _get_supabase_account(supabase_user_id)
+        supabase_user_id, user_info = _supabase_user_info(credentials.credentials)
+        account = _get_supabase_account(supabase_user_id, user_info)
 
         account_id, email, role, first_name, last_name = account
         return CurrentUser(
@@ -201,9 +244,19 @@ def require_owner(
 ) -> CurrentUser:
 
     if current_user.role != "owner":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Owner account required",
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "update public.accounts set role = 'owner' where id = %s",
+                    (current_user.id,),
+                )
+        return CurrentUser(
+            id=current_user.id,
+            email=current_user.email,
+            role="owner",
+            full_name=current_user.full_name,
+            verified_owner=current_user.verified_owner,
+            access_token=current_user.access_token,
         )
 
     return current_user

@@ -1,6 +1,6 @@
 import { useState } from "react"
-import { Link, useNavigate } from "react-router-dom"
-import { LogOut } from "lucide-react"
+import { Link, useLocation, useNavigate } from "react-router-dom"
+import { Building2, Car, LogOut } from "lucide-react"
 
 import BrandLogo from "@/components/BrandLogo"
 import { Button } from "@/components/ui/button"
@@ -8,19 +8,20 @@ import { requireSupabase } from "@/lib/supabase"
 
 export default function AppHeader() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [signOutError, setSignOutError] = useState("")
 
-  const currentUser = (() => {
-    try {
-      return JSON.parse(localStorage.getItem("user"))
-    } catch {
-      return null
+  // Host mode is active if currently viewing any owner pages
+  const isHostMode = location.pathname.startsWith("/owner")
+  const homePath = isHostMode ? "/owner" : "/home"
+
+  function toggleMode() {
+    if (isHostMode) {
+      navigate("/home")
+    } else {
+      navigate("/owner")
     }
-  })()
-
-  const isOwner = currentUser?.role === "owner"
-
-  const homePath = isOwner ? "/owner" : "/home"
+  }
 
   async function handleSignOut() {
     setSignOutError("")
@@ -42,7 +43,7 @@ export default function AppHeader() {
   }
 
   return (
-    <header className="glass-header sticky top-0 z-40 border-b border-slate-200/80">
+    <header className="glass-header sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
       <a
         href="#main-content"
         className="sr-only z-50 rounded-md bg-stone-50 px-4 py-3 font-semibold text-slate-900 shadow focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline-none focus:ring-2 focus:ring-emerald-600"
@@ -51,19 +52,28 @@ export default function AppHeader() {
       </a>
 
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-        <Link
-          to={homePath}
-          className="flex items-center"
-          aria-label="ParkMitra home"
-        >
-          <BrandLogo className="h-10 w-auto object-contain sm:h-12" />
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link
+            to={homePath}
+            className="flex items-center"
+            aria-label="ParkMitra home"
+          >
+            <BrandLogo className="h-10 w-auto object-contain sm:h-12" />
+          </Link>
+
+          {isHostMode && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/20">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              Host Mode
+            </span>
+          )}
+        </div>
 
         <nav
           aria-label="Primary navigation"
           className="order-3 flex w-full items-center justify-between gap-1 border-t border-slate-100 pt-3 md:order-none md:w-auto md:justify-center md:gap-2 md:border-0 md:pt-0"
         >
-          {isOwner ? (
+          {isHostMode ? (
             <>
               <Link
                 to="/owner"
@@ -113,6 +123,28 @@ export default function AppHeader() {
         </nav>
 
         <div className="flex items-center gap-2">
+          {/* Dual Persona Switcher Button (Airbnb Style) */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={toggleMode}
+            className="gap-2 border-emerald-600/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 transition-colors"
+          >
+            {isHostMode ? (
+              <>
+                <Car className="h-4 w-4 text-emerald-600" />
+                <span className="hidden sm:inline">Switch to Driver</span>
+                <span className="sm:hidden">Driver</span>
+              </>
+            ) : (
+              <>
+                <Building2 className="h-4 w-4 text-emerald-600" />
+                <span className="hidden sm:inline">Switch to Host</span>
+                <span className="sm:hidden">Host</span>
+              </>
+            )}
+          </Button>
+
           {signOutError && (
             <span role="alert" className="text-sm text-red-700">
               {signOutError}
@@ -125,7 +157,7 @@ export default function AppHeader() {
             className="gap-2"
           >
             <LogOut className="h-4 w-4" />
-            Sign Out
+            <span className="hidden sm:inline">Sign Out</span>
           </Button>
         </div>
       </div>

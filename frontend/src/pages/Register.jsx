@@ -2,6 +2,8 @@ import { useState } from "react"
 import { useNavigate } from "react-router-dom"
 import {
   Car,
+  Eye,
+  EyeOff,
   Home,
   Loader2,
   Lock,
@@ -30,6 +32,7 @@ export default function Register() {
   const [fullName, setFullName] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [success, setSuccess] = useState("")
@@ -79,16 +82,8 @@ export default function Register() {
         data.session.access_token
       )
 
-      if (role === "owner" && profile.role !== "owner") {
-        await auth.auth.signOut()
-        setSuccess(
-          "Account created. Owner access must be approved before you can use the owner dashboard."
-        )
-        return
-      }
-
       saveCurrentProfile(data.session.access_token, profile)
-      navigate(profile.role === "owner" ? "/owner" : "/home")
+      navigate(role === "owner" || profile.role === "owner" ? "/owner" : "/home")
     } catch (err) {
       console.error("Registration error:", err)
       if (auth) {
@@ -219,18 +214,41 @@ export default function Register() {
               }
             />
 
-            <FormField
-              id="register-password"
-              label="Password"
-              icon={<Lock />}
-              type="password"
-              autoComplete="new-password"
-              placeholder="Create a password"
-              value={password}
-              onChange={(event) =>
-                setPassword(event.target.value)
-              }
-            />
+            <div className="space-y-2">
+              <Label htmlFor="register-password">Password</Label>
+
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500 [&>svg]:h-5 [&>svg]:w-5">
+                  <Lock />
+                </span>
+
+                <Input
+                  id="register-password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder="Create a password"
+                  value={password}
+                  onChange={(event) =>
+                    setPassword(event.target.value)
+                  }
+                  className="h-[52px] rounded-xl bg-slate-50 pl-12 pr-12"
+                  required
+                />
+
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-5 w-5" />
+                  ) : (
+                    <Eye className="h-5 w-5" />
+                  )}
+                </button>
+              </div>
+            </div>
 
             {error && (
               <div role="alert" aria-live="assertive" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">

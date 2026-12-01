@@ -51,8 +51,8 @@ Identify and note the exact file paths for:
 
 ## 5. Phase 1: Database & Seed Data (`database/seed.sql`)
 1. **Inspect existing SQL column names** in `database/seed.sql` (and schema files) before editing so every `INSERT` statement matches the exact table schema, data types, constraints, and foreign keys.
-2. **Remove all Sydney / Australian rows** from `garages` (and any dependent seed rows in `garage_availability`, `bookings`, `reviews`, `favourites`).
-3. **Update schema/column defaults** (if any exist) from `'Sydney'` / `'NSW'` / `'Australia'` / `'AUD'` to `'Mysuru'` / `'Karnataka'` / `'India'` / `'INR'`.
+2. **R** from `garages` (and any dependent seed rows in `garage_availability`, `bookings`, `reviews`, `favourites`).
+3. **Update schema/column defaults** (if any exist) from ``.
 4. **Insert Karnataka seed parking spaces** distributed across all 4 cities using the exact schema of `garages` and `garage_availability`:
 
 ### Seed Locations Dataset (Adapt to exact SQL columns)
